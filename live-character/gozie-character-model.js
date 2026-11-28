@@ -1,9 +1,9 @@
 /**
  * Gozie AI full-body character model with a subtle speech-synchronised mouth.
  * Procedural Three.js model, kept modular for the later Live Character screen.
- * Front faces +Z; up is +Y. A small dark mouth is driven by live speech audio.
+ * Front faces +Z; up is +Y. An accent-colored robot mouth is driven by live speech audio.
  */
-export const GOZIE_CHARACTER_MODEL_VERSION = "1.1.0";
+export const GOZIE_CHARACTER_MODEL_VERSION = "1.2.0";
 
 export function createGozieCharacter(THREE, options = {}) {
   if (!THREE || !THREE.Group || !THREE.Mesh) throw new TypeError("A Three.js namespace is required.");
@@ -111,7 +111,7 @@ export function createGozieCharacter(THREE, options = {}) {
   }
   parts.arms = arms;
 
-  // Helmet and featureless black screen: two glowing eyes, deliberately no mouth.
+  // Helmet with black face visor, glowing eyes, and accent-colored robot mouth.
   const head = group(root,"HeadPivot",[0,2.62,0]); parts.head = head;
   ball(head,"HelmetShell",mats.whiteBright,[0,0,0],[.6,.55,.5]);
   ball(head,"FaceGlassVisor",mats.visor,[0,-.025,.42],[.455,.39,.13]);
@@ -120,10 +120,20 @@ export function createGozieCharacter(THREE, options = {}) {
     ball(head,side < 0 ? "LeftEyeGlow" : "RightEyeGlow",mats.glow,[x,-.03,.545],[.11,.16,.03]);
     ball(head,side < 0 ? "LeftEye" : "RightEye",mats.eye,[x,-.03,.57],[.068,.115,.025]);
   }
-  // A narrow, dark mouth sits flush with the visor so it blends into the
-  // black face at rest and opens subtly while the speech audio is playing.
-  const mouth = ball(head,"SpeechMouth",mats.mouth,[0,-.205,.552],[.078,.018,.016]);
+  // A compact, futuristic robot mouth: dark inner speaker slot, accent-color
+  // neon rim, and three illuminated voice bars. The complete assembly scales
+  // vertically with speech energy so the design remains animated as one unit.
+  const mouth = group(head,"SpeechMouth",[0,-.205,.552]);
+  mouth.scale.set(.078,.018,.016);
   mouth.userData.closedScaleY = mouth.scale.y;
+  ball(mouth,"MouthSpeakerCore",mats.mouth,[0,0,0],[1,1,.8]);
+  tube(mouth,"AccentMouthRim",mats.accent,[0,0,.15],.83,.11,[0,0,0],[1,.58,1]);
+  ball(mouth,"MouthAccentGlow",mats.glow,[0,0,.13],[1.05,.68,.15]);
+  for (let i=-1;i<=1;i++) {
+    block(mouth,"VoiceBar"+(i+2),mats.accent,[i*.34,0,.24],[.13,.72,.06]);
+  }
+  block(mouth,"MouthTopAccent",mats.accent,[0,.72,.22],[1.28,.09,.055]);
+  block(mouth,"MouthBottomAccent",mats.accent,[0,-.72,.22],[1.28,.09,.055]);
   const star = new THREE.Shape();
   for (let i=0;i<8;i++) { const r=i%2===0?.14:.05, a=Math.PI*i/4-Math.PI/2, x=Math.cos(a)*r, y=Math.sin(a)*r; i===0?star.moveTo(x,y):star.lineTo(x,y); }
   star.closePath();
