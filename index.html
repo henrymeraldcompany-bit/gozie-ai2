@@ -912,6 +912,26 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   let isTemporaryChat = false;
   let returnChatId = null;
   let currentView = 'chat';
+  const GOZIE_HISTORY_KEY = '__gozieAIInternal';
+  try {
+    if (!history.state || history.state[GOZIE_HISTORY_KEY] !== true) {
+      history.replaceState({ ...(history.state || {}), [GOZIE_HISTORY_KEY]: true, gozieRoute: 'chat', goziePanel: null }, '', location.href);
+    }
+  } catch (error) {
+    console.warn('Gozie AI could not initialize in-app navigation history:', error);
+  }
+  function pushGozieHistory(route, panel = null) {
+    try {
+      history.pushState({
+        ...(history.state || {}),
+        [GOZIE_HISTORY_KEY]: true,
+        gozieRoute: route || currentView || 'chat',
+        goziePanel: panel
+      }, '', location.href);
+    } catch (error) {
+      console.warn('Gozie AI could not add an in-app navigation entry:', error);
+    }
+  }
   let busy = false;
   let toastTimer = null;
   let auth = null;
@@ -1631,7 +1651,18 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     if(!isTemporaryChat) saveChats(); else renderHistory();
     renderChat();
   }
-  function showView(view) {
+  function showView(view, options = {}) {
+    const fromPopState = options.fromPopState === true;
+    if (!fromPopState && view !== currentView) {
+      if (view === 'chat') {
+        if (history.state?.[GOZIE_HISTORY_KEY] === true && history.state?.gozieRoute !== 'chat') {
+          history.back();
+          return;
+        }
+      } else {
+        pushGozieHistory(view, null);
+      }
+    }
     currentView=view;
     const isSettings=view==='settings';
     const isCreate=view==='create';
@@ -2558,6 +2589,21 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     } catch(error) { console.error('Gozie AI email authentication error:',error); authMessage(friendlyAuthError(error)); }
     finally { submit.disabled=false; submit.textContent=createAccountMode?'Create account':'Sign in'; }
   });
+  // Android/browser Back should dismiss the current in-app page before leaving Gozie AI.
+  window.addEventListener('popstate', event => {
+    if (document.body.classList.contains('live-character-active')) return;
+    const storedRoute = event.state?.[GOZIE_HISTORY_KEY] === true ? event.state.gozieRoute : 'chat';
+    const nextRoute = ['chat', 'settings', 'create'].includes(storedRoute) ? storedRoute : 'chat';
+    if (currentView !== nextRoute) {
+      showView(nextRoute, { fromPopState: true });
+      if (nextRoute === 'chat') renderChat();
+    } else if (currentView !== 'chat') {
+      showView('chat', { fromPopState: true });
+      renderChat();
+    }
+    if ($('sidebar').classList.contains('open') || $('drawerScrim').classList.contains('show')) closeSidebar();
+  });
+
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'){if(!$('attachmentViewer').hidden)closeAttachmentPreview();closeSidebar();closeAuth();closeChatContextMenu();if(selectionMode)exitBulkDelete();}
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();newChat();}
