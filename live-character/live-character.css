@@ -24,7 +24,8 @@ body:not(.light) .live-character-overlay::before {
     radial-gradient(ellipse at 50% 44%,rgba(70,88,112,.30) 0%,rgba(42,50,64,.12) 42%,transparent 70%),
     linear-gradient(145deg,#171c25 0%,#202733 55%,#192129 100%);
 }
-.live-character-canvas { position:absolute;inset:0;z-index:0; }
+.live-character-canvas { position:absolute;inset:0;z-index:0;touch-action:none;cursor:grab; }
+.live-character-canvas.dragging { cursor:grabbing; }
 .live-character-canvas canvas { display:block;width:100%;height:100%;outline:none; }
 .live-character-controls-top,.live-character-controls-bottom {
   position:absolute;z-index:4;left:0;right:0;display:flex;align-items:center;justify-content:space-between;
@@ -68,6 +69,19 @@ body:not(.light) .live-character-caption {
 }
 .live-character-settings h2 { margin:0 0 7px;font-size:14px; }
 .live-character-settings p { margin:0;color:var(--muted);font-size:12px;line-height:1.55; }
+.live-character-motion-controls { margin-top:15px;padding-top:13px;border-top:1px solid var(--border); }
+.live-character-motion-heading { margin-bottom:9px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:1.2px; }
+.live-character-motion-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px; }
+.live-character-motion-btn {
+  min-height:36px;padding:7px 9px;border:1px solid var(--border);border-radius:9px;
+  background:var(--panel-2);color:var(--muted);font-size:11px;font-weight:650;cursor:pointer;
+  transition:background .15s,border-color .15s,color .15s,transform .15s;
+}
+.live-character-motion-btn:hover { border-color:var(--accent);color:var(--text); }
+.live-character-motion-btn:active { transform:scale(.98); }
+.live-character-motion-btn.active { border-color:var(--accent);background:var(--accent-soft);color:var(--accent); }
+.live-character-motion-turn { grid-column:1 / -1; }
+.live-character-motion-controls small { display:block;margin-top:9px;color:var(--muted);font-size:10px;line-height:1.45; }
 .live-character-settings .live-settings-close {
   display:block;margin:13px 0 0 auto;padding:7px 12px;border:0;border-radius:9px;
   background:var(--accent);color:#fff;font-size:12px;font-weight:700;cursor:pointer;
@@ -87,5 +101,5 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   .live-character-caption { font-size:12px;padding:10px 12px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .live-chat-btn,.live-character-control { transition:none; }
+  .live-chat-btn,.live-character-control,.live-character-motion-btn { transition:none; }
 }
