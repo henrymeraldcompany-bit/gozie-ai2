@@ -44,10 +44,10 @@ The main chat page now includes a compact **Live Chat** launch button immediatel
 - Top left: exit.
 - Top right: options.
 - Bottom left: captions preview toggle.
-- Bottom centre: microphone control placeholder.
-- Bottom right: speaker control placeholder.
+- Bottom centre: microphone control for starting, stopping and interrupting a live voice conversation.
+- Bottom right: speaker mute/unmute control.
 
-The character screen currently renders the procedural model with gentle idle motion and blinking eyes. Microphone and speaker actions explicitly indicate that voice integration is scheduled for Task 5. Caption display is a preview shell; caption preferences and live transcription are scheduled for Task 6. Theme/accent-driven character materials are scheduled for Task 3.
+The character screen renders the procedural model with idle motion and blinking eyes. Theme/accent-driven character materials are integrated with the existing appearance settings.
 
 Three.js is loaded on demand from the pinned jsDelivr package URL when the Live Chat screen is first opened. The renderer caps device pixel ratio for mobile performance. No existing chat, Firebase, or Worker behaviour has been replaced.
 
@@ -65,7 +65,7 @@ The integration uses the existing local preference keys, so it does not create a
 
 ## Android and browser Back navigation
 
-Gozie AI uses the browser history for internal page transitions. Opening Settings or the Live Character screen adds an in-app history entry, so Android's system Back action returns to the previous Gozie screen rather than immediately navigating away from the website. The Live Character screen handles its own Back entry and closes cleanly.
+A single `window.GozieNavigation` helper owns the in-app history entries. Settings and other views use the main page's `popstate` handler. Live Character registers its entry through that same helper and receives a dedicated `gozie:navigation-back` event from the main handler, preventing two independent `popstate` listeners from competing to close or restore the screen. Manually exiting Live Character also returns to the preceding in-app history entry. This is source-verified; physical-device testing is still required for each browser and Android navigation configuration.
 
 ## Task 4 — Character animation
 
@@ -77,6 +77,12 @@ The Live Character controller now provides these mouthless animation states:
 - **Turn 360°:** an eased full rotation around the character's vertical axis.
 - **Manual rotation:** horizontal pointer/touch dragging over the character rotates the model so the user can inspect all sides.
 
-The Live Character options panel includes Stand, Listen, Speak, Walk and Turn 360° preview controls. The controller exposes `window.GozieLiveCharacter` with `setState`, `stand`, `listen`, `speak`, `walk`, `turnAround` and `getState` for later integration with Task 5's voice session. It also emits `gozie:character-state-change` and accepts `gozie:live-character-state` events.
+The Live Character options panel includes Stand, Listen, Speak, Walk and Turn 360° preview controls. The controller exposes `window.GozieLiveCharacter` with `setState`, `stand`, `listen`, `speak`, `walk`, `turnAround` and `getState`. It also emits `gozie:character-state-change` and accepts `gozie:live-character-state` events.
 
-**Task 5 still owns microphone capture, real-time voice processing, speech output and automatic switching between listening/speaking states.** The controls in Task 4 are animation previews and do not claim that live voice is already connected.
+## Task 5 — Live voice conversation
+
+The Live Character microphone starts and stops a hands-free voice session. The browser speech-recognition interface (`SpeechRecognition` or `webkitSpeechRecognition`) captures speech and provides interim/final transcripts. After a pause, the transcript is submitted through the existing authenticated Gozie AI chat request, so the spoken conversation is saved in the same chat history and uses the existing account, model and web-search settings. Gozie's reply is spoken using the device/browser speech-synthesis engine. The character changes automatically between listening, thinking/idle and speaking gestures.
+
+The microphone button can interrupt spoken playback and return to listening. Tapping it again ends the session. The speaker button mutes or unmutes spoken replies. Captions are available from the captions control and show the recognized user text and Gozie's response. Closing Live Character stops microphone recognition and cancels speech output.
+
+**Compatibility note:** this is a browser-native, turn-based voice conversation, not a dedicated streaming audio model connection. Microphone recognition depends on browser support, HTTPS, user permission and the browser's speech service; the current site does not guarantee it on every browser or network. Chrome on Android is the intended first test target. The frontend and browser interaction have been source-checked, but a real microphone/speaker test on the user's phone remains necessary.
