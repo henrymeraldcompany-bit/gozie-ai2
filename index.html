@@ -903,6 +903,13 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   </div>
   <div class="live-character-caption" id="liveCharacterCaption" hidden>Captions will appear here when live voice conversation is connected.</div>
   <div class="live-character-notice" id="liveCharacterNotice" role="status" aria-live="polite" hidden></div>
+  <div class="live-character-text-entry" id="liveCharacterTextEntry" hidden>
+    <form id="liveCharacterTextForm" class="live-character-text-form">
+      <input id="liveCharacterTextInput" type="text" maxlength="4000" autocomplete="off" placeholder="Message Gozie…" aria-label="Type a message to Gozie AI">
+      <button type="submit" id="liveCharacterTextSend" aria-label="Send message" title="Send message">➤</button>
+    </form>
+  </div>
+  <button class="live-character-text-toggle" id="liveCharacterTextToggle" type="button" aria-expanded="false" aria-controls="liveCharacterTextEntry">Type instead</button>
   <div class="live-character-controls-bottom">
     <button class="live-character-control" id="liveCharacterCaptions" type="button" aria-label="Show captions" aria-pressed="false" title="Captions">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-6l-3 3v-3H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5Z"/><path d="M7 10h4m-4 3h3m4-3h3m-3 3h2"/></svg>
