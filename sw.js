@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'gozie-ai-v43';
+const CACHE_NAME = 'gozie-ai-v44';
 
 const FILES = [
   "./",
@@ -18,6 +18,10 @@ self.addEventListener("install", event => {
       .then(cache => cache.addAll(FILES))
       .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener("message", event => {
+  if (event.data?.type === "GOZIE_SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", event => {
