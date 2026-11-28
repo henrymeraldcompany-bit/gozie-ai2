@@ -332,19 +332,19 @@ function setVoicePreference(value) {
 
 function cleanSpeechText(value) {
   const tick = String.fromCharCode(96);
-  const codeFence = new RegExp(tick + "{3}[\\\\s\\\\S]*?" + tick + "{3}", "g");
+  const codeFence = new RegExp(tick + "{3}[\\s\\S]*?" + tick + "{3}", "g");
   return String(value || "")
     .replace(codeFence, " Code block omitted. ")
-    .replace(/!?\\[([^\\]]*)\\]\\((https?:\\/\\/[^)\\s]+)\\)/g, "$1")
-    .replace(/https?:\\/\\/\\S+/g, "")
-    .replace(/^\\s{0,3}#{1,6}\\s+/gm, "")
-    .replace(/^\\s*>\\s?/gm, "")
-    .replace(/^\\s*[-+*]\\s+/gm, "")
-    .replace(/^\\s*\\d+[.)]\\s+/gm, "")
-    .replace(/\\*\\*|__|~~|[*_]/g, "")
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/)[^)]+\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-+*]\s+/gm, "")
+    .replace(/^\s*\d+[.)]\s+/gm, "")
+    .replace(/\*\*|__|~~|[*_]/g, "")
     .replace(new RegExp(tick, "g"), "")
     .replace(/[|]/g, " ")
-    .replace(/\\n{3,}/g, "\\n\\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
