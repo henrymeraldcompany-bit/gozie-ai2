@@ -2852,10 +2852,78 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
 })();
 </script>
 <script>
+/* Gozie AI automatic background updater.
+   It checks periodically and when the app returns online/foreground.
+   A new worker takes control automatically; the page reload is deferred
+   until the user is not typing/sending and Live Chat is closed. */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(error => console.error('Gozie AI service worker error:', error));
-  });
+  (() => {
+    let registration = null;
+    let reloadPending = false;
+    let reloadStarted = false;
+    let checkTimer = 0;
+    let idleTimer = 0;
+
+    const appIsIdle = () => {
+      const live = document.getElementById('liveCharacterOverlay');
+      const liveOpen = live?.classList.contains('open');
+      const typing = document.activeElement &&
+        (document.activeElement.matches('input,textarea,[contenteditable="true"]'));
+      const send = document.getElementById('sendButton') ||
+                   document.getElementById('sendBtn');
+      const sending = send?.disabled === true;
+      return !liveOpen && !typing && !sending;
+    };
+
+    const reloadWhenSafe = () => {
+      if (!reloadPending || reloadStarted) return;
+      if (appIsIdle()) {
+        reloadStarted = true;
+        window.location.reload();
+        return;
+      }
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(reloadWhenSafe, 15000);
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadStarted) return;
+      reloadPending = true;
+      reloadWhenSafe();
+    });
+
+    const checkForUpdate = async () => {
+      if (!registration || !navigator.onLine) return;
+      try {
+        await registration.update();
+      } catch (error) {
+        // A failed check is quiet; the app remains usable on its current version.
+      }
+    };
+
+    window.addEventListener('online', checkForUpdate);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkForUpdate();
+      if (reloadPending) reloadWhenSafe();
+    });
+    window.addEventListener('focus', () => {
+      checkForUpdate();
+      if (reloadPending) reloadWhenSafe();
+    });
+
+    window.addEventListener('load', async () => {
+      try {
+        registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+        await checkForUpdate();
+        checkTimer = window.setInterval(checkForUpdate, 30 * 60 * 1000);
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          registration.waiting.postMessage({ type: 'GOZIE_SKIP_WAITING' });
+        }
+      } catch (error) {
+        console.error('Gozie AI service worker registration/update error:', error);
+      }
+    });
+  })();
 }
 </script>
 </body>
