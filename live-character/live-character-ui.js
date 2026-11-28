@@ -700,7 +700,10 @@ function sendTypedLiveMessage() {
   voiceSessionActive = true;
   clearVoiceRecognition();
   prepareVoiceAudioContext().catch(() => {});
-  if (field) field.value = "";
+  if (field) {
+    field.value = "";
+    field.blur();
+  }
   handleLiveVoiceTurn(text, { typed: true });
 }
 
@@ -1008,9 +1011,18 @@ window.addEventListener("gozie:navigation-forward-live", () => {
 openButton?.addEventListener("click", openCharacter);
 exitButton?.addEventListener("click", closeCharacter);
 
+function closeLiveSettingsPanel() {
+  if (window.GozieNavigation?.closePanel?.("live-character-settings", "live-character")) return;
+  applyLivePanel("live-character");
+}
+
 settingsButton?.addEventListener("click", () => {
   if (!settingsPanel.hidden) {
-    if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
+    closeLiveSettingsPanel();
+    return;
+  }
+  if (!window.GozieNavigation?.ensureLivePanel?.()) {
+    showNotice("Gozie could not open this panel safely. Please try again.");
     return;
   }
   if (!window.GozieNavigation?.push("chat", "live-character-settings")) {
@@ -1019,9 +1031,7 @@ settingsButton?.addEventListener("click", () => {
   }
   applyLivePanel("live-character-settings");
 });
-settingsClose?.addEventListener("click", () => {
-  if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
-});
+settingsClose?.addEventListener("click", closeLiveSettingsPanel);
 
 byId("liveCharacterStand")?.addEventListener("click", () => setCharacterMotion("idle"));
 byId("liveCharacterListen")?.addEventListener("click", () => setCharacterMotion("listening"));
@@ -1085,7 +1095,7 @@ speakerButton?.addEventListener("click", toggleLiveSpeaker);
 document.addEventListener("keydown", event => {
   if (!opened || event.key !== "Escape") return;
   if (!settingsPanel.hidden) {
-    if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
+    closeLiveSettingsPanel();
     event.preventDefault();
     return;
   }
