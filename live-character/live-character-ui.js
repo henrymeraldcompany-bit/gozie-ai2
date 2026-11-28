@@ -64,6 +64,9 @@ const THEME_STORAGE_KEY = "gozie_theme_v1";
 const ACCENT_STORAGE_KEY = "gozie_accent_v1";
 const DEFAULT_ACCENT = "#ed8244";
 
+loadVoicePreference();
+voiceSelect?.addEventListener("change", () => setVoicePreference(voiceSelect.value));
+
 function readSavedAppearance() {
   let savedTheme = "dark";
   let savedAccent = DEFAULT_ACCENT;
@@ -706,6 +709,9 @@ function toggleLiveVoiceSession() {
   }
   voiceSessionActive = true;
   voiceTurnInFlight = false;
+  // Resume/create audio output from the user's microphone tap so that
+  // Android browsers can play the reply when synthesis finishes.
+  prepareVoiceAudioContext().catch(() => {});
   setVoiceMode("listening");
   startVoiceRecognition();
 }
@@ -789,8 +795,9 @@ function animateCharacter(time) {
   const speaking = motionState === "speaking";
   const step = walking ? Math.sin(time * 0.0072) : 0;
   const idleBreath = Math.sin(time * 0.00135);
-  const talkGesture = speaking ? Math.sin(elapsed * 3.2) : 0;
-  const listenTilt = listening ? 1 : 0;
+  const speechEnergy = speaking ? readSpeechEnergy(time) : 0;
+  const speechAccent = speaking ? Math.min(1, speechEnergy * 1.8) : 0;
+  const gestureBeat = Math.sin(elapsed * 3.35);
 
   if (turnAnimation) {
     const raw = Math.min(1, (time - turnAnimation.startedAt) / turnAnimation.duration);
@@ -804,30 +811,38 @@ function animateCharacter(time) {
       motionState = "idle";
       motionStateStartedAt = time;
       updateMotionControls();
-      window.dispatchEvent(new CustomEvent("gozie:character-state-change", {
-        detail: { state: "idle" }
-      }));
+      window.dispatchEvent(new CustomEvent("gozie:character-state-change", { detail: { state: "idle" } }));
     }
   }
 
-  character.root.position.y = baseY
-    + idleBreath * 0.014
-    + (walking ? Math.abs(step) * 0.035 : 0);
+  character.root.position.y = baseY + idleBreath * 0.014
+    + (walking ? Math.abs(step) * 0.035 : 0)
+    + (speaking ? speechAccent * 0.012 : 0);
 
-  // Gentle whole-body posture, independent of the mouthless face.
-  parts.hips.rotation.y = Math.sin(time * 0.0009) * 0.018;
+  // The mouth and upper body follow the real playback waveform.
+  if (parts.mouth) {
+    const closed = parts.mouth.userData.closedScaleY || 0.018;
+    parts.mouth.scale.y = closed + speechAccent * 0.068;
+    parts.mouth.scale.x = 0.078 + speechAccent * 0.014;
+  }
+
+  parts.hips.rotation.y = Math.sin(time * 0.0009) * 0.018
+    + (speaking ? gestureBeat * speechAccent * 0.022 : 0);
   parts.hips.rotation.z = Math.sin(time * 0.0011) * 0.012;
-  parts.torso.rotation.x = listening ? -0.045 : speaking ? Math.sin(elapsed * 2.2) * 0.035 : 0;
+  parts.torso.rotation.x = listening ? -0.045 : speaking ? -0.018 - speechAccent * 0.035 : 0;
+  parts.torso.rotation.y = speaking ? gestureBeat * speechAccent * 0.035 : Math.sin(time * 0.0007) * 0.008;
   parts.torso.rotation.z = Math.sin(time * 0.0012) * 0.012
-    + (speaking ? talkGesture * 0.025 : 0);
+    + (speaking ? gestureBeat * speechAccent * 0.045 : 0);
   parts.head.rotation.y = Math.sin(time * 0.00055) * 0.035
-    + (listening ? 0.12 : speaking ? Math.sin(elapsed * 1.7) * 0.075 : 0);
-  parts.head.rotation.x = listening ? -0.065 : speaking ? Math.sin(elapsed * 2.1) * 0.035 : Math.sin(time * 0.0008) * 0.012;
+    + (listening ? 0.12 : speaking ? gestureBeat * 0.052 * (0.25 + speechAccent) : 0);
+  parts.head.rotation.x = listening ? -0.065
+    : speaking ? -0.02 - speechAccent * (0.025 + Math.max(0, gestureBeat) * 0.025)
+    : Math.sin(time * 0.0008) * 0.012;
   parts.head.rotation.z = Math.sin(time * 0.0008) * 0.012
-    + (listening ? -0.035 : speaking ? Math.sin(elapsed * 1.8) * 0.025 : 0);
+    + (listening ? -0.035 : speaking ? Math.sin(elapsed * 1.8) * 0.018 * (0.3 + speechAccent) : 0);
   parts.halo.rotation.z = Math.sin(time * 0.00075) * 0.012;
 
-  // Arms gesture while speaking and swing naturally while walking.
+  // Subtle alternating arm gestures respond to the same audio energy.
   const leftArm = parts.arms.left;
   const rightArm = parts.arms.right;
   if (walking) {
@@ -838,17 +853,21 @@ function animateCharacter(time) {
     leftArm.elbow.rotation.z = -0.04;
     rightArm.elbow.rotation.z = 0.04;
   } else {
-    leftArm.shoulder.rotation.x = speaking ? Math.sin(elapsed * 2.5) * 0.09 : 0;
-    rightArm.shoulder.rotation.x = speaking ? -Math.sin(elapsed * 2.5 + 0.6) * 0.09 : 0;
-    leftArm.shoulder.rotation.z = -0.045 - (speaking ? Math.max(0, talkGesture) * 0.20 : 0);
-    rightArm.shoulder.rotation.z = 0.045 + (speaking ? Math.max(0, -talkGesture) * 0.20 : 0);
-    leftArm.elbow.rotation.z = speaking ? -0.10 - Math.max(0, talkGesture) * 0.16 : 0;
-    rightArm.elbow.rotation.z = speaking ? 0.10 + Math.max(0, -talkGesture) * 0.16 : 0;
+    const leftBeat = Math.max(0, Math.sin(elapsed * 2.35));
+    const rightBeat = Math.max(0, Math.sin(elapsed * 2.35 + 2.0));
+    leftArm.shoulder.rotation.x = speaking ? -speechAccent * (0.045 + leftBeat * 0.10) : 0;
+    rightArm.shoulder.rotation.x = speaking ? -speechAccent * (0.045 + rightBeat * 0.10) : 0;
+    leftArm.shoulder.rotation.z = -0.045 - (speaking ? speechAccent * (0.08 + leftBeat * 0.26) : 0);
+    rightArm.shoulder.rotation.z = 0.045 + (speaking ? speechAccent * (0.08 + rightBeat * 0.26) : 0);
+    leftArm.elbow.rotation.z = speaking ? -0.04 - speechAccent * (0.08 + leftBeat * 0.25) : 0;
+    rightArm.elbow.rotation.z = speaking ? 0.04 + speechAccent * (0.08 + rightBeat * 0.25) : 0;
   }
-  leftArm.hand.rotation.x = speaking ? Math.sin(elapsed * 3.2) * 0.12 : 0;
-  rightArm.hand.rotation.x = speaking ? Math.sin(elapsed * 3.2 + 1) * 0.12 : 0;
+  leftArm.hand.rotation.x = speaking ? speechAccent * (0.06 + Math.sin(elapsed * 5.2) * 0.11) : 0;
+  rightArm.hand.rotation.x = speaking ? speechAccent * (0.06 + Math.sin(elapsed * 5.2 + 1.6) * 0.11) : 0;
+  leftArm.hand.rotation.z = speaking ? -speechAccent * (0.025 + Math.max(0, gestureBeat) * 0.07) : 0;
+  rightArm.hand.rotation.z = speaking ? speechAccent * (0.025 + Math.max(0, -gestureBeat) * 0.07) : 0;
 
-  // Alternating steps are animated in place so the full character stays centred.
+  // Keep the character centred during the walking preview.
   const leftLeg = parts.legs.left;
   const rightLeg = parts.legs.right;
   if (walking) {
@@ -859,22 +878,20 @@ function animateCharacter(time) {
     leftLeg.foot.rotation.x = -leftLeg.knee.rotation.x * 0.35;
     rightLeg.foot.rotation.x = -rightLeg.knee.rotation.x * 0.35;
   } else {
-    leftLeg.thigh.rotation.x = 0;
-    rightLeg.thigh.rotation.x = 0;
+    leftLeg.thigh.rotation.x = speaking ? speechAccent * Math.max(0, gestureBeat) * 0.018 : 0;
+    rightLeg.thigh.rotation.x = speaking ? speechAccent * Math.max(0, -gestureBeat) * 0.018 : 0;
     leftLeg.knee.rotation.x = 0;
     rightLeg.knee.rotation.x = 0;
     leftLeg.foot.rotation.x = 0;
     rightLeg.foot.rotation.x = 0;
   }
 
-  // Blink the two eyes; the face remains a smooth screen with no mouth.
   const blinkPhase = time % 5100;
   const blink = blinkPhase > 95 && blinkPhase < 185 ? 0.18 : 1;
   parts.eyes.forEach(eye => { eye.scale.y = 0.115 * blink; });
 
-  // A restrained chest-light pulse makes speech gestures easier to read.
   if (character.materials?.accent) {
-    character.materials.accent.emissiveIntensity = 0.48 + (speaking ? (0.12 + Math.sin(elapsed * 5) * 0.12) : 0);
+    character.materials.accent.emissiveIntensity = 0.48 + (speaking ? 0.08 + speechAccent * 0.22 : 0);
   }
 }
 
@@ -895,6 +912,10 @@ async function openCharacter(fromHistory = false) {
     liveHistoryEntry = true;
   } else {
     liveHistoryEntry = window.GozieNavigation?.push("chat", "live-character") === true;
+    if (!liveHistoryEntry) {
+      showNotice("Gozie could not secure the Back button for Live Chat. Please try again.");
+      return;
+    }
   }
   setOverlayState(true);
   try {
