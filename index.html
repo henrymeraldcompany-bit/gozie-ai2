@@ -2164,8 +2164,8 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     }
   }
   async function sendMessage(text,editIndex=null,attachments=[]) {
-    if(busy) return; const promptText=String(text||'').trim();
-    if(!promptText && !attachments.length) return;
+    if(busy) return null; const promptText=String(text||'').trim();
+    if(!promptText && !attachments.length) return null;
     const finalPrompt=promptText || (attachments.length?'Please examine the attached item(s) and help me understand them.':'');
     let modelAttachments=attachments;
     let videoPreviews=new Map();
@@ -2178,7 +2178,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       } catch(error) {
         busy=false; setSending(false);
         notify(error.message||'Gozie AI could not prepare that video. Try an MP4 or WebM clip.');
-        return;
+        return null;
       }
     }
     let attachmentMetadata=[];
@@ -2187,14 +2187,14 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     } catch(error) {
       if(preparingVideo) { busy=false; setSending(false); }
       notify('The attachment preview could not be created. Please try again.');
-      return;
+      return null;
     }
     if(preparingVideo) { busy=false; setSending(false); }
     const autoImageRequest=editIndex===null && isImageGenerationRequest(promptText,attachments);
     if(editIndex===null && (imageGenerationMode || autoImageRequest)) {
       if(autoImageRequest) setImageGenerationMode(true,false);
       await generateImageInChat(promptText,attachments,attachmentMetadata);
-      return;
+      return currentChat()?.messages?.slice().reverse().find(message=>message.role==='assistant')?.content || 'I have completed your image request in the chat.';
     }
     const messageContent=finalPrompt;
     if(editIndex===null) {
@@ -2203,7 +2203,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       if(attachments.length) clearPendingAttachments();
     } else {
       const chat=currentChat(); const original=chat?.messages[editIndex];
-      if(!chat || !original || original.role!=='user') return;
+      if(!chat || !original || original.role!=='user') return null;
       original.content=promptText;
       chat.messages.splice(editIndex+1);
       chat.updated=Date.now(); saveChats(); renderChat();
@@ -2214,8 +2214,9 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       if(searchEnabled && promptText) {
         const search=await searchWeb(promptText); searchNote=search.note; searchResults=search.results;
         if(!searchResults.length) {
-          addMessage('assistant','Live Web Search could not retrieve reliable results for this question. Please try again shortly. I have not substituted an older answer.');
-          return;
+          const noSearchAnswer='Live Web Search could not retrieve reliable results for this question. Please try again shortly. I have not substituted an older answer.';
+          addMessage('assistant',noSearchAnswer);
+          return noSearchAnswer;
         }
         searchContext='Live web search results (use these as source material and include their URLs in your answer):\\n'+searchResults.map((r,i)=>`${i+1}. ${r.title}\\nURL: ${r.url}\\n${r.content}`).join('\\n\\n');
       }
@@ -2225,12 +2226,31 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       messages.push(...history);
       const answer=await requestModel(messages,searchResults,modelAttachments);
       addMessage('assistant',answer);
+      return answer;
     } catch(error) {
       console.error('Gozie AI model request failed:',error);
       const detail=friendlyNetworkError(error);
-      addMessage('assistant','I’m having trouble responding right now. Diagnostic: '+detail);
+      const fallback='I’m having trouble responding right now. Diagnostic: '+detail;
+      addMessage('assistant',fallback);
+      return fallback;
     } finally { busy=false; setSending(false); $('prompt').focus(); }
   }
+
+  async function askGozieFromLiveVoice(text) {
+    const promptText=String(text||'').trim();
+    if(!promptText) throw new Error('I did not catch that. Please try speaking again.');
+    if(!currentUser || !currentUser.emailVerified) throw new Error('Sign in with your verified Gozie AI account before starting a live conversation.');
+    if(busy) throw new Error('Gozie AI is finishing another response. Please try again in a moment.');
+    const result=await sendMessage(promptText);
+    if(typeof result==='string' && result.trim()) return result.trim();
+    return 'I have added your request to our conversation. What would you like to ask next?';
+  }
+
+  window.GozieLiveVoiceBridge = Object.freeze({
+    canUse: () => !!(currentUser && currentUser.emailVerified),
+    ask: askGozieFromLiveVoice
+  });
+
   function setSending(value) {
     $('prompt').disabled=value;
     $('attachmentButton').disabled=value; $('voiceInputButton').disabled=value; $('webSearchToggle').disabled=value; $('imageGenToggle').disabled=value;
