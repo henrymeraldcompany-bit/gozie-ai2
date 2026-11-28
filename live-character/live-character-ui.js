@@ -786,6 +786,7 @@ document.addEventListener("keydown", event => {
 });
 
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden && voiceSessionActive) stopLiveVoiceSession();
   if (document.hidden && opened && animationFrame) {
     cancelAnimationFrame(animationFrame);
     animationFrame = 0;
