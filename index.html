@@ -924,40 +924,78 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   let returnChatId = null;
   let currentView = 'chat';
   const GOZIE_HISTORY_KEY = '__gozieAIInternal';
-  try {
-    if (!history.state || history.state[GOZIE_HISTORY_KEY] !== true) {
-      history.replaceState({ ...(history.state || {}), [GOZIE_HISTORY_KEY]: true, gozieRoute: 'chat', goziePanel: null }, '', location.href);
-    }
-  } catch (error) {
-    console.warn('Gozie AI could not initialize in-app navigation history:', error);
-  }
-  function pushGozieHistory(route, panel = null) {
+  let gozieRootEntryId = '';
+  function initialiseGozieHistoryRoot() {
     try {
-      const nextState = {
-        ...(history.state || {}),
+      const current = history.state || {};
+      if (current[GOZIE_HISTORY_KEY] === true && current.gozieRoot === true && current.gozieEntryId) {
+        gozieRootEntryId = current.gozieEntryId;
+        return true;
+      }
+      gozieRootEntryId = makeId();
+      history.replaceState({
+        ...current,
         [GOZIE_HISTORY_KEY]: true,
-        gozieRoute: route || currentView || 'chat',
-        goziePanel: panel,
-        gozieEntryId: makeId()
-      };
-      history.pushState(nextState, '', location.href);
+        gozieRoute: 'chat',
+        goziePanel: null,
+        gozieEntryId: gozieRootEntryId,
+        gozieParentEntryId: null,
+        gozieRoot: true
+      }, '', location.href);
       return true;
     } catch (error) {
-      console.warn('Gozie AI could not add an in-app navigation entry:', error);
+      console.error('Gozie AI could not establish its in-app Back-navigation root:', error);
       return false;
     }
   }
+  initialiseGozieHistoryRoot();
+
+  function pushGozieHistory(route, panel = null) {
+    try {
+      const current = history.state || {};
+      const nextRoute = route || currentView || 'chat';
+      if (current[GOZIE_HISTORY_KEY] === true &&
+          current.gozieRoute === nextRoute &&
+          (current.goziePanel || null) === (panel || null)) return true;
+
+      if (current[GOZIE_HISTORY_KEY] !== true || !current.gozieEntryId) {
+        if (!initialiseGozieHistoryRoot()) return false;
+      }
+      const parent = history.state || {};
+      const nextState = {
+        [GOZIE_HISTORY_KEY]: true,
+        gozieRoute: nextRoute,
+        goziePanel: panel || null,
+        gozieEntryId: makeId(),
+        gozieParentEntryId: parent.gozieEntryId || gozieRootEntryId,
+        gozieRoot: false
+      };
+      history.pushState(nextState, '', location.href);
+      return history.state?.gozieEntryId === nextState.gozieEntryId;
+    } catch (error) {
+      console.error('Gozie AI could not add an in-app Back-navigation entry:', error);
+      return false;
+    }
+  }
+
   window.GozieNavigation = Object.freeze({
     push(route, panel = null) { return pushGozieHistory(route, panel); },
     back() {
       try {
-        if (history.state?.[GOZIE_HISTORY_KEY] === true) history.back();
-        else window.dispatchEvent(new CustomEvent('gozie:navigation-back'));
+        const current = history.state || {};
+        if (current[GOZIE_HISTORY_KEY] === true &&
+            current.gozieRoot !== true &&
+            current.gozieParentEntryId) {
+          history.back();
+          return true;
+        }
+        return false;
       } catch (error) {
-        console.warn('Gozie AI could not navigate back:', error);
-        window.dispatchEvent(new CustomEvent('gozie:navigation-back'));
+        console.error('Gozie AI could not navigate back:', error);
+        return false;
       }
-    }
+    },
+    isInternal() { return history.state?.[GOZIE_HISTORY_KEY] === true; }
   });
   let busy = false;
   let toastTimer = null;
@@ -1407,6 +1445,9 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     }
     flushParagraph(); flushList();
   }
+  // Reuse the same safe Markdown renderer for Live Character captions.
+  window.GozieCaptionRenderer = (source, target) => renderMarkdown(source, target);
+
   let activeAttachmentPreviewUrl=null;
   function closeAttachmentPreview() {
     const viewer=$('attachmentViewer'), media=viewer.querySelector('video,audio');
@@ -1681,11 +1722,12 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   function showView(view, options = {}) {
     const fromPopState = options.fromPopState === true;
     if (!fromPopState && view !== currentView) {
-      if (view === 'chat' && history.state?.[GOZIE_HISTORY_KEY] === true && history.state?.gozieRoute !== 'chat') {
-        history.back();
+      if (view === 'chat') {
+        if (window.GozieNavigation?.back()) return;
+      } else if (!pushGozieHistory(view, null)) {
+        notify('Gozie AI could not open that screen safely. Please try again.');
         return;
       }
-      if (view !== 'chat') pushGozieHistory(view, null);
     }
     currentView=view;
     const isSettings=view==='settings';
@@ -2246,9 +2288,29 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     return 'I have added your request to our conversation. What would you like to ask next?';
   }
 
+  async function synthesizeGozieSpeech(text, speaker='luna') {
+    const cleanText=String(text||'').trim();
+    if(!cleanText) throw new Error('Speech text is empty.');
+    const token=await getGozieAuthToken();
+    const response=await fetch(GOZIE_BACKEND_BASE+'/audio/speech',{
+      method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      body:JSON.stringify({input:cleanText,voice:speaker}),
+      signal:AbortSignal.timeout?AbortSignal.timeout(90000):undefined
+    });
+    if(!response.ok) {
+      const data=await response.json().catch(()=>({}));
+      throw new Error(data.error||'Gozie AI could not generate that voice.');
+    }
+    const blob=await response.blob();
+    if(!blob.size) throw new Error('Gozie AI returned an empty voice recording.');
+    return blob;
+  }
+
   window.GozieLiveVoiceBridge = Object.freeze({
     canUse: () => !!(currentUser && currentUser.emailVerified),
-    ask: askGozieFromLiveVoice
+    ask: askGozieFromLiveVoice,
+    synthesize: synthesizeGozieSpeech
   });
 
   function setSending(value) {
@@ -2634,22 +2696,36 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     finally { submit.disabled=false; submit.textContent=createAccountMode?'Create account':'Sign in'; }
   });
   // Android/browser Back should dismiss the current in-app page before leaving Gozie AI.
-  // One navigation owner handles Android/browser Back for every in-app screen.
-  // Live Character receives a dedicated event so its controller never competes
-  // with this handler for the same popstate event.
+  // All app-screen Back events pass through this one history router.
+  // A screen is never opened unless its own history entry was successfully added.
   window.addEventListener('popstate', event => {
-    if (document.body.classList.contains('live-character-active')) {
-      window.dispatchEvent(new CustomEvent('gozie:navigation-back'));
+    const state = event.state || {};
+    const isGozieEntry = state[GOZIE_HISTORY_KEY] === true;
+    const liveIsOpen = document.body.classList.contains('live-character-active');
+
+    if (!isGozieEntry) {
+      // Recover a same-document history entry that was replaced by the browser
+      // or another script while an internal screen is active. Re-establish the
+      // chat root before exposing the underlying app view.
+      if (liveIsOpen || currentView !== 'chat') {
+        initialiseGozieHistoryRoot();
+        if (liveIsOpen) window.dispatchEvent(new CustomEvent('gozie:navigation-back'));
+        if (currentView !== 'chat') showView('chat', { fromPopState: true });
+        renderChat();
+        if ($('sidebar').classList.contains('open') || $('drawerScrim').classList.contains('show')) closeSidebar();
+      }
       return;
     }
-    if (event.state?.goziePanel === 'live-character') {
+
+    if (state.goziePanel === 'live-character') {
       window.dispatchEvent(new CustomEvent('gozie:navigation-forward-live'));
       return;
     }
-    const storedRoute = event.state?.[GOZIE_HISTORY_KEY] === true ? event.state.gozieRoute : 'chat';
-    const nextRoute = ['chat', 'settings', 'create'].includes(storedRoute) ? storedRoute : 'chat';
-    if (currentView !== nextRoute) showView(nextRoute, { fromPopState: true });
-    if (nextRoute === 'chat') renderChat();
+
+    if (liveIsOpen) window.dispatchEvent(new CustomEvent('gozie:navigation-back'));
+    const storedRoute = ['chat', 'settings', 'create'].includes(state.gozieRoute) ? state.gozieRoute : 'chat';
+    if (currentView !== storedRoute) showView(storedRoute, { fromPopState: true });
+    if (storedRoute === 'chat') renderChat();
     if ($('sidebar').classList.contains('open') || $('drawerScrim').classList.contains('show')) closeSidebar();
   });
 
