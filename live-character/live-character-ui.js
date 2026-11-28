@@ -906,6 +906,18 @@ function startAnimation() {
   animationFrame = requestAnimationFrame(tick);
 }
 
+function applyLivePanel(panel = "live-character") {
+  const showSettings = panel === "live-character-settings";
+  const showCaptions = panel === "live-character-captions";
+  if (settingsPanel) settingsPanel.hidden = !showSettings;
+  if (settingsButton) settingsButton.setAttribute("aria-expanded", String(showSettings));
+  if (captionPanel) captionPanel.hidden = !showCaptions;
+  if (captionsButton) {
+    captionsButton.setAttribute("aria-pressed", String(showCaptions));
+    captionsButton.classList.toggle("accent-active", showCaptions);
+  }
+}
+
 async function openCharacter(fromHistory = false) {
   if (opened) return;
   if (fromHistory) {
@@ -932,7 +944,10 @@ function closeCharacter(fromPopState = false) {
   const shouldReturnInHistory = liveHistoryEntry && !fromPopState;
   liveHistoryEntry = false;
   setOverlayState(false);
-  if (shouldReturnInHistory) window.GozieNavigation?.back();
+  if (shouldReturnInHistory) {
+    const returned = window.GozieNavigation?.backToApp();
+    if (!returned) window.GozieNavigation?.back();
+  }
 }
 
 watchAppearanceChanges();
@@ -956,21 +971,34 @@ window.addEventListener("gozie:live-character-state", event => {
 window.addEventListener("gozie:navigation-back", () => {
   if (opened) closeCharacter(true);
 });
+window.addEventListener("gozie:navigation-restore", event => {
+  const panel = event.detail?.panel || "live-character";
+  if (!opened) {
+    openCharacter(true).then(() => applyLivePanel(panel));
+  } else {
+    applyLivePanel(panel);
+  }
+});
 window.addEventListener("gozie:navigation-forward-live", () => {
-  if (!opened) openCharacter(true);
+  if (!opened) openCharacter(true).then(() => applyLivePanel("live-character"));
 });
 
 openButton?.addEventListener("click", openCharacter);
 exitButton?.addEventListener("click", closeCharacter);
 
 settingsButton?.addEventListener("click", () => {
-  settingsPanel.hidden = !settingsPanel.hidden;
-  settingsButton.setAttribute("aria-expanded", String(!settingsPanel.hidden));
-  if (!settingsPanel.hidden) captionPanel.hidden = true;
+  if (!settingsPanel.hidden) {
+    if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
+    return;
+  }
+  if (!window.GozieNavigation?.push("chat", "live-character-settings")) {
+    showNotice("Gozie could not open this panel in the Back history. Please try again.");
+    return;
+  }
+  applyLivePanel("live-character-settings");
 });
 settingsClose?.addEventListener("click", () => {
-  settingsPanel.hidden = true;
-  settingsButton?.setAttribute("aria-expanded", "false");
+  if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
 });
 
 byId("liveCharacterStand")?.addEventListener("click", () => setCharacterMotion("idle"));
@@ -1008,18 +1036,28 @@ canvasHost?.addEventListener("pointercancel", finishCharacterDrag);
 
 captionsButton?.addEventListener("click", () => {
   const show = captionsButton.getAttribute("aria-pressed") !== "true";
-  captionsButton.setAttribute("aria-pressed", String(show));
-  captionsButton.classList.toggle("accent-active", show);
-  captionPanel.hidden = !show;
-  settingsPanel.hidden = true;
-  settingsButton?.setAttribute("aria-expanded", "false");
+  if (!show) {
+    if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
+    return;
+  }
+  if (!window.GozieNavigation?.push("chat", "live-character-captions")) {
+    showNotice("Gozie could not open captions in the Back history. Please try again.");
+    return;
+  }
+  applyLivePanel("live-character-captions");
 });
 
 micButton?.addEventListener("click", toggleLiveVoiceSession);
 speakerButton?.addEventListener("click", toggleLiveSpeaker);
 
 document.addEventListener("keydown", event => {
-  if (opened && event.key === "Escape") closeCharacter();
+  if (!opened || event.key !== "Escape") return;
+  if (!settingsPanel.hidden || !captionPanel.hidden) {
+    if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
+    event.preventDefault();
+    return;
+  }
+  closeCharacter();
 });
 
 document.addEventListener("visibilitychange", () => {
