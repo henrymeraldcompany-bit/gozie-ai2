@@ -1,6 +1,8 @@
 const DEFAULT_IDENTITY = { identity: { name: "Gozie AI", creator: "Henry Cee", developer: "Henry Cee", founder: "Henry Cee", owner: "Henry Cee" }, default_model: "@cf/meta/llama-3.2-3b-instruct" };
 
 const MODEL_FALLBACK = "@cf/meta/llama-3.2-3b-instruct";
+const TTS_MODEL = "@cf/deepgram/aura-1";
+const TTS_SPEAKERS = new Set(["angus", "asteria", "arcas", "orion", "orpheus", "athena", "luna", "zeus", "perseus", "helios", "hera", "stella"]);
 const ALLOWED_ORIGIN = "https://henrymeraldcompany-bit.github.io";
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const PROJECT_ID = "gozie-ai2";
@@ -147,7 +149,7 @@ export default {
       return json({ name: IDENTITY.identity.name, creator: IDENTITY.identity.creator, owner: IDENTITY.identity.owner });
     }
 
-    if (url.pathname !== "/v1/chat/completions" && url.pathname !== "/v1/search") {
+    if (url.pathname !== "/v1/chat/completions" && url.pathname !== "/v1/search" && url.pathname !== "/v1/audio/speech") {
       return json({ error: "Not found." }, 404);
     }
 
@@ -155,6 +157,47 @@ export default {
     try { user = await verifyFirebaseToken(request, env); }
     catch (error) { return json({ error: error.message || "Authentication failed." }, 401); }
     if (!allowedRequest(user.sub)) return json({ error: "Request limit reached. Please wait a minute." }, 429);
+
+    if (url.pathname === "/v1/audio/speech") {
+      if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+      let body;
+      try { body = await request.json(); }
+      catch { return json({ error: "Invalid JSON request." }, 400); }
+
+      const text = String(body.input || body.text || "").trim();
+      const speaker = String(body.voice || body.speaker || "luna").toLowerCase();
+      if (!text) return json({ error: "Speech text is required." }, 400);
+      if (text.length > 3000) return json({ error: "Speech text is too long. Please keep it below 3,000 characters." }, 413);
+      if (!TTS_SPEAKERS.has(speaker)) return json({ error: "That voice is not available." }, 400);
+
+      try {
+        const audio = await env.AI.run(TTS_MODEL, {
+          text,
+          speaker,
+          encoding: "mp3"
+        }, { returnRawResponse: true });
+
+        if (!(audio instanceof Response) || !audio.ok || !audio.body) {
+          const detail = audio instanceof Response ? (await audio.text()).slice(0, 240) : "The speech model returned no audio stream.";
+          return json({ error: "Gozie AI speech generation is temporarily unavailable.", detail }, 502);
+        }
+
+        return new Response(audio.body, {
+          status: 200,
+          headers: {
+            "Content-Type": audio.headers.get("Content-Type") || "audio/mpeg",
+            "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization",
+            "Vary": "Origin",
+            "Cache-Control": "no-store"
+          }
+        });
+      } catch (error) {
+        console.error("Gozie AI speech generation failed:", error);
+        return json({ error: "Gozie AI speech generation is temporarily unavailable.", detail: String(error.message || error).slice(0, 240) }, 502);
+      }
+    }
 
     if (url.pathname === "/v1/search") {
       if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
