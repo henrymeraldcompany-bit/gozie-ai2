@@ -220,6 +220,7 @@ function setVoiceCaption(text) {
 
 function setVoiceMode(nextMode) {
   voiceMode = nextMode;
+  overlay?.setAttribute("data-voice-state", nextMode);
   const active = nextMode !== "off";
   if (micButton) {
     micButton.classList.toggle("accent-active", active);
