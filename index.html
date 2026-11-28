@@ -1035,6 +1035,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     isInternal() { return history.state?.[GOZIE_HISTORY_KEY] === true; }
   });
   let busy = false;
+  window.GozieAIIsBusy = () => busy;
   let toastTimer = null;
   let auth = null;
   let authReady = false;
@@ -2869,9 +2870,7 @@ if ('serviceWorker' in navigator) {
       const liveOpen = live?.classList.contains('open');
       const typing = document.activeElement &&
         (document.activeElement.matches('input,textarea,[contenteditable="true"]'));
-      const send = document.getElementById('sendButton') ||
-                   document.getElementById('sendBtn');
-      const sending = send?.disabled === true;
+      const sending = window.GozieAIIsBusy?.() === true;
       return !liveOpen && !typing && !sending;
     };
 
