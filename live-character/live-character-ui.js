@@ -25,6 +25,67 @@ let opened = false;
 let baseY = 0;
 let noticeTimer = 0;
 
+const THEME_STORAGE_KEY = "gozie_theme_v1";
+const ACCENT_STORAGE_KEY = "gozie_accent_v1";
+const DEFAULT_ACCENT = "#ed8244";
+
+function readSavedAppearance() {
+  let savedTheme = "dark";
+  let savedAccent = DEFAULT_ACCENT;
+  try {
+    const themeValue = localStorage.getItem(THEME_STORAGE_KEY);
+    if (["light", "dark", "system"].includes(themeValue)) savedTheme = themeValue;
+    const accentValue = localStorage.getItem(ACCENT_STORAGE_KEY);
+    if (/^#[0-9a-fA-F]{6}$/.test(accentValue || "")) savedAccent = accentValue;
+  } catch (error) {
+    console.warn("Gozie character could not read saved appearance settings:", error);
+  }
+
+  const systemDark = window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ?? false;
+  const effectiveTheme = savedTheme === "system"
+    ? (systemDark ? "dark" : "light")
+    : savedTheme;
+
+  return { theme: effectiveTheme, accentColor: savedAccent };
+}
+
+function syncCharacterAppearance() {
+  const appearance = readSavedAppearance();
+  overlay?.setAttribute("data-character-theme", appearance.theme);
+  overlay?.style.setProperty("--character-accent", appearance.accentColor);
+  if (character) character.setPalette(appearance.theme, appearance.accentColor);
+}
+
+function watchAppearanceChanges() {
+  if (typeof MutationObserver !== "undefined" && document.body && document.documentElement) {
+    const appearanceObserver = new MutationObserver(() => syncCharacterAppearance());
+    appearanceObserver.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    appearanceObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+  }
+
+  window.addEventListener("storage", event => {
+    if (!event.key || event.key === THEME_STORAGE_KEY || event.key === ACCENT_STORAGE_KEY) {
+      syncCharacterAppearance();
+    }
+  });
+
+  const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+  if (systemTheme) {
+    const handleSystemThemeChange = () => {
+      try {
+        if (localStorage.getItem(THEME_STORAGE_KEY) === "system") syncCharacterAppearance();
+      } catch (error) {
+        console.warn("Gozie character could not check the system theme:", error);
+      }
+    };
+    if (typeof systemTheme.addEventListener === "function") {
+      systemTheme.addEventListener("change", handleSystemThemeChange);
+    } else if (typeof systemTheme.addListener === "function") {
+      systemTheme.addListener(handleSystemThemeChange);
+    }
+  }
+}
+
 function showNotice(message) {
   if (!notice) return;
   notice.textContent = message;
@@ -66,6 +127,7 @@ function makeLights() {
 }
 
 async function initializeRenderer() {
+  syncCharacterAppearance();
   if (renderer) {
     resizeRenderer();
     startAnimation();
@@ -92,12 +154,14 @@ async function initializeRenderer() {
   camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 60);
   makeLights();
 
-  character = createGozieCharacter(THREE, { theme: "light", accentColor: "#4aa8ff" });
+  const appearance = readSavedAppearance();
+  character = createGozieCharacter(THREE, appearance);
   const bounds = new THREE.Box3().setFromObject(character.root);
   const size = bounds.getSize(new THREE.Vector3());
   baseY = -bounds.min.y;
   character.root.position.y = baseY;
   scene.add(character.root);
+  syncCharacterAppearance();
 
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(1.05, 48),
@@ -161,6 +225,9 @@ async function openCharacter() {
 function closeCharacter() {
   setOverlayState(false);
 }
+
+watchAppearanceChanges();
+syncCharacterAppearance();
 
 openButton?.addEventListener("click", openCharacter);
 exitButton?.addEventListener("click", closeCharacter);
