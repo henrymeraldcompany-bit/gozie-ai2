@@ -232,7 +232,11 @@ function resizeRenderer() {
 
 function setVoiceCaption(text) {
   if (!captionPanel) return;
-  captionPanel.textContent = text;
+  if (typeof window.GozieCaptionRenderer === "function") {
+    window.GozieCaptionRenderer(String(text || ""), captionPanel);
+  } else {
+    captionPanel.textContent = text;
+  }
   if (captionsButton?.getAttribute("aria-pressed") === "true") captionPanel.hidden = false;
 }
 
