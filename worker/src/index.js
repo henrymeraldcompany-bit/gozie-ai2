@@ -1,6 +1,6 @@
-const DEFAULT_IDENTITY = { identity: { name: "Gozie AI", creator: "Henry Cee", developer: "Henry Cee", founder: "Henry Cee", owner: "Henry Cee" }, default_model: "@cf/meta/llama-3.2-3b-instruct" };
+const DEFAULT_IDENTITY = { identity: { name: "Gozie AI", creator: "Henry Cee", developer: "Henry Cee", founder: "Henry Cee", owner: "Henry Cee" }, default_model: "@cf/zai-org/glm-4.7-flash" };
 
-const MODEL_FALLBACK = "@cf/meta/llama-3.2-3b-instruct";
+const MODEL_FALLBACK = "@cf/zai-org/glm-4.7-flash";
 const TTS_MODEL = "@cf/deepgram/aura-1";
 const TTS_SPEAKERS = new Set(["angus", "asteria", "arcas", "orion", "orpheus", "athena", "luna", "zeus", "perseus", "helios", "hera", "stella"]);
 const ALLOWED_ORIGIN = "https://henrymeraldcompany-bit.github.io";
@@ -248,7 +248,11 @@ export default {
 
     const lastUser = [...body.messages].reverse().find(m => m && m.role === "user");
     if (!lastUser || typeof lastUser.content !== "string") return json({ error: "A user message is required." }, 400);
-    const model = String(env.MODEL_ID || IDENTITY.default_model || MODEL_FALLBACK);
+    const configuredModel = String(env.MODEL_ID || "").trim();
+    // Ignore the retired model even if an old Worker variable is still present.
+    const model = configuredModel && configuredModel !== "@cf/meta/llama-3.2-3b-instruct"
+      ? configuredModel
+      : (IDENTITY.default_model || MODEL_FALLBACK);
     const fixedAnswer = identityAnswer(lastUser.content, model);
     if (fixedAnswer) {
       return json({ id: "gozie-identity-" + crypto.randomUUID(), object: "chat.completion", created: Math.floor(Date.now()/1000), model: env.MODEL_ID || IDENTITY.default_model || MODEL_FALLBACK, choices: [{ index: 0, message: { role: "assistant", content: fixedAnswer }, finish_reason: "stop" }] });
@@ -278,7 +282,7 @@ export default {
       messages.push({ role: message.role, content: message.content.slice(0, 12000) });
     }
     try {
-      const maxTokens = Math.max(1, Math.min(10240, Number(body.max_tokens || 10240)));
+      const maxTokens = Math.max(1, Math.min(4096, Number(body.max_tokens || 4096)));
       const temperature = Math.max(0, Math.min(1.5, Number(body.temperature ?? 0.45)));
       const result = await env.AI.run(model, { messages, max_tokens: maxTokens, temperature });
       let answer = result?.response || result?.choices?.[0]?.message?.content || "";
@@ -317,7 +321,19 @@ export default {
         choices: [{ index: 0, message: { role: "assistant", content: answer }, finish_reason: "stop" }]
       });
     } catch (error) {
-      return json({ error: "The hosted AI model could not complete the request.", detail: String(error.message || error).slice(0, 240) }, 502);
+      const modelError = String(error?.message || error || "");
+      if (/\b4006\b|daily free allocation|used up your daily free|10,000 neurons/i.test(modelError)) {
+        console.warn(JSON.stringify({ event: "workers_ai_daily_limit", model }));
+        return json({
+          error: "Gozie AI has reached today's free AI usage limit. Cloudflare resets the free allowance daily at 00:00 UTC (1:00 AM Nigeria time). Please try again after the reset.",
+          code: "AI_DAILY_LIMIT"
+        }, 503);
+      }
+      console.error(JSON.stringify({ event: "workers_ai_request_failed", model, error: modelError.slice(0, 240) }));
+      return json({
+        error: "The hosted AI model is temporarily unavailable. Please try again shortly.",
+        code: "AI_MODEL_UNAVAILABLE"
+      }, 502);
     }
   }
 };
