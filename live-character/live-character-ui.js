@@ -657,7 +657,7 @@ async function handleLiveVoiceTurn(transcript) {
   if (!voiceSessionActive || voiceTurnInFlight) return;
   voiceTurnInFlight = true;
   setVoiceMode("thinking");
-  setVoiceCaption("You: " + transcript + "\n\nGozie AI is thinking…");
+  setVoiceCaption("**You:** " + transcript + "\n\n**Gozie AI:** Thinking…");
 
   try {
     const bridge = window.GozieLiveVoiceBridge;
@@ -665,14 +665,14 @@ async function handleLiveVoiceTurn(transcript) {
     const answer = await bridge.ask(transcript);
     if (!voiceSessionActive) return;
     const response = String(answer || "").trim() || "I wasn't able to prepare a spoken reply. Please try again.";
-    setVoiceCaption("You: " + transcript + "\n\nGozie AI: " + response);
+    setVoiceCaption("**You:** " + transcript + "\n\n**Gozie AI:** " + response);
     if (!voiceSpeakerMuted) {
       await speakLiveResponse(response);
     }
   } catch (error) {
     if (voiceSessionActive) {
       showNotice(error?.message || "Gozie AI could not complete that voice turn.");
-      setVoiceCaption("Gozie AI: " + (error?.message || "Please try again."));
+      setVoiceCaption("**Gozie AI:** " + (error?.message || "Please try again."));
     }
   } finally {
     voiceTurnInFlight = false;
