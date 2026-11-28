@@ -145,6 +145,8 @@ function setOverlayState(isOpen) {
     settingsButton?.setAttribute("aria-expanded", "false");
     captionPanel.hidden = true;
     captionsButton.setAttribute("aria-pressed", "false");
+    captionsButton.setAttribute("aria-label", "Show captions");
+    captionsButton.title = "Show captions";
     captionsButton.classList.remove("accent-active");
     if (animationFrame) cancelAnimationFrame(animationFrame);
     animationFrame = 0;
@@ -932,6 +934,8 @@ function applyLivePanel(panel = "live-character") {
   if (captionPanel) captionPanel.hidden = !showCaptions;
   if (captionsButton) {
     captionsButton.setAttribute("aria-pressed", String(showCaptions));
+    captionsButton.setAttribute("aria-label", showCaptions ? "Hide captions" : "Show captions");
+    captionsButton.title = showCaptions ? "Hide captions" : "Show captions";
     captionsButton.classList.toggle("accent-active", showCaptions);
   }
 }
@@ -1054,15 +1058,9 @@ canvasHost?.addEventListener("pointercancel", finishCharacterDrag);
 
 captionsButton?.addEventListener("click", () => {
   const show = captionsButton.getAttribute("aria-pressed") !== "true";
-  if (!show) {
-    if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
-    return;
-  }
-  if (!window.GozieNavigation?.push("chat", "live-character-captions")) {
-    showNotice("Gozie could not open captions in the Back history. Please try again.");
-    return;
-  }
-  applyLivePanel("live-character-captions");
+  // Captions are a lightweight overlay, not a navigation page. Toggling them
+  // must never alter browser history or close the Live Chat character.
+  applyLivePanel(show ? "live-character-captions" : "live-character");
 });
 
 micButton?.addEventListener("click", toggleLiveVoiceSession);
@@ -1086,8 +1084,13 @@ speakerButton?.addEventListener("click", toggleLiveSpeaker);
 
 document.addEventListener("keydown", event => {
   if (!opened || event.key !== "Escape") return;
-  if (!settingsPanel.hidden || !captionPanel.hidden) {
+  if (!settingsPanel.hidden) {
     if (!window.GozieNavigation?.back()) applyLivePanel("live-character");
+    event.preventDefault();
+    return;
+  }
+  if (!captionPanel.hidden) {
+    applyLivePanel("live-character");
     event.preventDefault();
     return;
   }
