@@ -368,18 +368,22 @@ function startAnimation() {
   animationFrame = requestAnimationFrame(tick);
 }
 
-async function openCharacter() {
+async function openCharacter(fromHistory = false) {
   if (opened) return;
-  try {
-    history.pushState({
-      ...(history.state || {}),
-      __gozieAIInternal: true,
-      gozieRoute: "chat",
-      goziePanel: "live-character"
-    }, "", location.href);
+  if (fromHistory) {
     liveHistoryEntry = true;
-  } catch (error) {
-    console.warn("Gozie Live Chat could not add a Back-button entry:", error);
+  } else {
+    try {
+      history.pushState({
+        ...(history.state || {}),
+        __gozieAIInternal: true,
+        gozieRoute: "chat",
+        goziePanel: "live-character"
+      }, "", location.href);
+      liveHistoryEntry = true;
+    } catch (error) {
+      console.warn("Gozie Live Chat could not add a Back-button entry:", error);
+    }
   }
   setOverlayState(true);
   try {
@@ -421,8 +425,12 @@ window.addEventListener("gozie:live-character-state", event => {
   else if (state) setCharacterMotion(state);
 });
 
-window.addEventListener("popstate", () => {
-  if (opened && liveHistoryEntry) closeCharacter(true);
+window.addEventListener("popstate", event => {
+  if (event.state?.goziePanel === "live-character") {
+    if (!opened) openCharacter(true);
+    return;
+  }
+  if (opened) closeCharacter(true);
 });
 
 openButton?.addEventListener("click", openCharacter);
