@@ -869,7 +869,18 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   </div>
   <div class="live-character-settings" id="liveCharacterSettingsPanel" hidden>
     <h2>Live Character options</h2>
-    <p>Your character is displayed here in full-body view and automatically follows your saved theme and accent colour. Captions and their display options will be completed in Task 6.</p>
+    <p>Your character follows your saved theme and accent colour. Use these controls to preview its movements.</p>
+    <div class="live-character-motion-controls" aria-label="Character animation controls">
+      <div class="live-character-motion-heading">CHARACTER ANIMATION</div>
+      <div class="live-character-motion-grid">
+        <button class="live-character-motion-btn active" id="liveCharacterStand" type="button" aria-pressed="true">Stand</button>
+        <button class="live-character-motion-btn" id="liveCharacterListen" type="button" aria-pressed="false">Listen</button>
+        <button class="live-character-motion-btn" id="liveCharacterSpeak" type="button" aria-pressed="false">Speak</button>
+        <button class="live-character-motion-btn" id="liveCharacterWalk" type="button" aria-pressed="false">Walk</button>
+        <button class="live-character-motion-btn live-character-motion-turn" id="liveCharacterTurn" type="button" aria-pressed="false">Turn 360°</button>
+      </div>
+      <small>Drag horizontally over Gozie to rotate and view the character from every side.</small>
+    </div>
     <button class="live-settings-close" id="liveCharacterSettingsClose" type="button">Close</button>
   </div>
   <div class="live-character-caption" id="liveCharacterCaption" hidden>Captions will appear here when live voice conversation is connected.</div>
