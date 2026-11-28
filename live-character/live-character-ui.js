@@ -576,15 +576,13 @@ function finishVoiceRecognition(recognition) {
   handleLiveVoiceTurn(transcript);
 }
 
-function speakLiveResponse(text) {
-  const cleanText = String(text || "").trim();
-  if (!cleanText || voiceSpeakerMuted || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-    return Promise.resolve();
+function speakWithDeviceVoice(text) {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    return Promise.reject(new Error("This device has no available speech playback service."));
   }
-
   return new Promise(resolve => {
     const token = ++voiceUtteranceToken;
-    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = navigator.language || "en-US";
     utterance.rate = 1;
     utterance.pitch = 1.02;
@@ -602,20 +600,54 @@ function speakLiveResponse(text) {
       if (token !== voiceUtteranceToken) return;
       voiceUtterance = null;
       voiceUtteranceResolve = null;
+      fallbackSpeechActive = false;
+      voiceSpeechEnergy = 0;
       resolve();
     };
     utterance.onstart = () => {
-      if (token === voiceUtteranceToken && voiceSessionActive) setVoiceMode("speaking");
+      if (token === voiceUtteranceToken && voiceSessionActive) {
+        fallbackSpeechStartedAt = performance.now();
+        fallbackSpeechActive = true;
+        setVoiceMode("speaking");
+      }
+    };
+    utterance.onboundary = event => {
+      if (token !== voiceUtteranceToken) return;
+      fallbackSpeechStartedAt = performance.now() - Math.min(180, (event.charLength || 3) * 14);
+      fallbackSpeechActive = true;
     };
     utterance.onend = finish;
     utterance.onerror = finish;
     try {
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
-    } catch (error) {
-      finish();
-    }
+    } catch (error) { finish(); }
   });
+}
+
+async function speakLiveResponse(text) {
+  const cleanText = cleanSpeechText(text);
+  if (!cleanText || voiceSpeakerMuted) return;
+  const chunks = splitSpeechChunks(cleanText);
+  for (const chunk of chunks) {
+    if (!voiceSessionActive) return;
+    try {
+      const bridge = window.GozieLiveVoiceBridge;
+      if (typeof bridge?.synthesize !== "function") throw new Error("AI voice service is not connected.");
+      const audioBlob = await bridge.synthesize(chunk, selectedVoiceSpeaker);
+      if (!voiceSessionActive) return;
+      await playVoiceAudioBlob(audioBlob);
+    } catch (error) {
+      if (!voiceSessionActive) return;
+      console.warn("Gozie AI voice service unavailable; using device speech fallback:", error);
+      showNotice("AI voice is unavailable right now. Using your device's voice instead.");
+      try { await speakWithDeviceVoice(chunk); }
+      catch (fallbackError) {
+        showNotice("This device could not play Gozie's spoken reply. Captions are still available.");
+        return;
+      }
+    }
+  }
 }
 
 async function handleLiveVoiceTurn(transcript) {
