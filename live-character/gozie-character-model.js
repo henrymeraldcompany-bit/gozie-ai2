@@ -1,7 +1,7 @@
 /**
  * Gozie AI full-body character model with a subtle speech-synchronised mouth.
  * Procedural Three.js model, kept modular for the later Live Character screen.
- * Front faces +Z; up is +Y. No mouth mesh or mouth animation is created.
+ * Front faces +Z; up is +Y. A small dark mouth is driven by live speech audio.
  */
 export const GOZIE_CHARACTER_MODEL_VERSION = "1.1.0";
 
@@ -9,7 +9,7 @@ export function createGozieCharacter(THREE, options = {}) {
   if (!THREE || !THREE.Group || !THREE.Mesh) throw new TypeError("A Three.js namespace is required.");
   const root = new THREE.Group();
   root.name = "GozieCharacterRoot";
-  root.userData.gozieModel = { name: "Gozie AI", version: GOZIE_CHARACTER_MODEL_VERSION, mouthless: true, animationReady: true, mouth: true, frontDirection: "+Z" };
+  root.userData.gozieModel = { name: "Gozie AI", version: GOZIE_CHARACTER_MODEL_VERSION, mouthless: false, animationReady: true, mouth: true, frontDirection: "+Z" };
 
   const mats = {
     white: new THREE.MeshStandardMaterial({ color: "#fbfbf8", roughness: .42, metalness: .12 }),
