@@ -50,3 +50,15 @@ The main chat page now includes a compact **Live Chat** launch button immediatel
 The character screen currently renders the procedural model with gentle idle motion and blinking eyes. Microphone and speaker actions explicitly indicate that voice integration is scheduled for Task 5. Caption display is a preview shell; caption preferences and live transcription are scheduled for Task 6. Theme/accent-driven character materials are scheduled for Task 3.
 
 Three.js is loaded on demand from the pinned jsDelivr package URL when the Live Chat screen is first opened. The renderer caps device pixel ratio for mobile performance. No existing chat, Firebase, or Worker behaviour has been replaced.
+
+## Task 3 — Theme and accent personalization
+
+The Live Character controller now reads the existing Gozie AI appearance preferences:
+- `gozie_theme_v1` for Light, Dark, or System theme selection.
+- `gozie_accent_v1` for the selected six-digit accent colour.
+
+The controller resolves System theme using the device's preferred colour scheme, then applies the effective Light or Dark palette and the user's accent colour to the 3D character. Gold materials remain gold while accent-controlled details (including the infinity emblem, halo accent ring, forehead detail, eye glow, and selected trims) follow the chosen accent.
+
+Appearance changes are observed while the Live Character screen is open. This includes in-page preference changes, updates from account preference loading, changes from another browser tab, and operating-system appearance changes while System theme is selected. Invalid or unavailable stored values fall back safely to the app's defaults.
+
+The integration uses the existing local preference keys, so it does not create a second appearance setting or alter the Firestore preference schema.
