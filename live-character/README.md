@@ -62,3 +62,21 @@ The controller resolves System theme using the device's preferred colour scheme,
 Appearance changes are observed while the Live Character screen is open. This includes in-page preference changes, updates from account preference loading, changes from another browser tab, and operating-system appearance changes while System theme is selected. Invalid or unavailable stored values fall back safely to the app's defaults.
 
 The integration uses the existing local preference keys, so it does not create a second appearance setting or alter the Firestore preference schema.
+
+## Android and browser Back navigation
+
+Gozie AI uses the browser history for internal page transitions. Opening Settings or the Live Character screen adds an in-app history entry, so Android's system Back action returns to the previous Gozie screen rather than immediately navigating away from the website. The Live Character screen handles its own Back entry and closes cleanly.
+
+## Task 4 — Character animation
+
+The Live Character controller now provides these mouthless animation states:
+- **Stand / idle:** subtle full-body breathing, natural head movement and periodic eye blinking.
+- **Listen:** attentive head tilt and slight forward posture.
+- **Speak:** gentle head, torso, shoulder, elbow and hand gestures, with a restrained chest-emblem light pulse. The face remains a smooth black screen with two eyes and no mouth.
+- **Walk:** alternating leg and opposite arm movement with a gentle body bounce, animated in place so the complete character stays within the full-screen stage.
+- **Turn 360°:** an eased full rotation around the character's vertical axis.
+- **Manual rotation:** horizontal pointer/touch dragging over the character rotates the model so the user can inspect all sides.
+
+The Live Character options panel includes Stand, Listen, Speak, Walk and Turn 360° preview controls. The controller exposes `window.GozieLiveCharacter` with `setState`, `stand`, `listen`, `speak`, `walk`, `turnAround` and `getState` for later integration with Task 5's voice session. It also emits `gozie:character-state-change` and accepts `gozie:live-character-state` events.
+
+**Task 5 still owns microphone capture, real-time voice processing, speech output and automatic switching between listening/speaking states.** The controls in Task 4 are animation previews and do not claim that live voice is already connected.
