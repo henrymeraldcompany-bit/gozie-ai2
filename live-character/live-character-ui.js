@@ -281,8 +281,170 @@ function stopVoiceSpeech() {
   const resolve = voiceUtteranceResolve;
   voiceUtteranceResolve = null;
   voiceUtterance = null;
+  fallbackSpeechActive = false;
+  voiceSpeechEnergy = 0;
+  voiceAudioAnalyser = null;
   try { window.speechSynthesis?.cancel(); } catch (error) {}
+  if (voiceAudioElement) {
+    try { voiceAudioElement.pause(); voiceAudioElement.removeAttribute("src"); voiceAudioElement.load(); } catch (error) {}
+    voiceAudioElement = null;
+  }
+  try { voiceAudioSource?.disconnect(); } catch (error) {}
+  voiceAudioSource = null;
+  if (voiceAudioObjectUrl) {
+    URL.revokeObjectURL(voiceAudioObjectUrl);
+    voiceAudioObjectUrl = null;
+  }
   if (resolve) resolve();
+}
+
+async function prepareVoiceAudioContext() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  try {
+    if (!voiceAudioContext || voiceAudioContext.state === "closed") voiceAudioContext = new AudioContextClass();
+    if (voiceAudioContext.state === "suspended") await voiceAudioContext.resume();
+    return voiceAudioContext;
+  } catch (error) {
+    console.warn("Gozie voice analyser is unavailable; audio can still play:", error);
+    return null;
+  }
+}
+
+function loadVoicePreference() {
+  try {
+    const stored = localStorage.getItem(VOICE_STORAGE_KEY);
+    if (GOZIE_AI_VOICES.some(([id]) => id === stored)) selectedVoiceSpeaker = stored;
+  } catch (error) {}
+  if (voiceSelect) voiceSelect.value = selectedVoiceSpeaker;
+}
+
+function setVoicePreference(value) {
+  if (!GOZIE_AI_VOICES.some(([id]) => id === value)) return;
+  selectedVoiceSpeaker = value;
+  try { localStorage.setItem(VOICE_STORAGE_KEY, value); } catch (error) {}
+  const label = GOZIE_AI_VOICES.find(([id]) => id === value)?.[1] || value;
+  showNotice("Gozie's voice changed to " + label + ".");
+}
+
+function cleanSpeechText(value) {
+  const tick = String.fromCharCode(96);
+  const codeFence = new RegExp(tick + "{3}[\\\\s\\\\S]*?" + tick + "{3}", "g");
+  return String(value || "")
+    .replace(codeFence, " Code block omitted. ")
+    .replace(/!?\\[([^\\]]*)\\]\\((https?:\\/\\/[^)\\s]+)\\)/g, "$1")
+    .replace(/https?:\\/\\/\\S+/g, "")
+    .replace(/^\\s{0,3}#{1,6}\\s+/gm, "")
+    .replace(/^\\s*>\\s?/gm, "")
+    .replace(/^\\s*[-+*]\\s+/gm, "")
+    .replace(/^\\s*\\d+[.)]\\s+/gm, "")
+    .replace(/\\*\\*|__|~~|[*_]/g, "")
+    .replace(new RegExp(tick, "g"), "")
+    .replace(/[|]/g, " ")
+    .replace(/\\n{3,}/g, "\\n\\n")
+    .trim();
+}
+
+function splitSpeechChunks(text, maxLength = 2500) {
+  const words = String(text || "").split(/\\s+/).filter(Boolean);
+  const chunks = [];
+  let current = "";
+  for (const word of words) {
+    if (word.length > maxLength) {
+      if (current) { chunks.push(current); current = ""; }
+      for (let i = 0; i < word.length; i += maxLength) chunks.push(word.slice(i, i + maxLength));
+      continue;
+    }
+    const next = current ? current + " " + word : word;
+    if (next.length > maxLength && current) { chunks.push(current); current = word; }
+    else current = next;
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+function playVoiceAudioBlob(blob) {
+  return new Promise((resolve, reject) => {
+    if (!voiceSessionActive) { resolve(); return; }
+    const token = ++voiceUtteranceToken;
+    const audio = new Audio();
+    const objectUrl = URL.createObjectURL(blob);
+    voiceAudioElement = audio;
+    voiceAudioObjectUrl = objectUrl;
+    voiceUtteranceResolve = resolve;
+    audio.preload = "auto";
+    audio.src = objectUrl;
+
+    const finish = error => {
+      if (token !== voiceUtteranceToken) return;
+      voiceAudioAnalyser = null;
+      try { voiceAudioSource?.disconnect(); } catch (disconnectError) {}
+      voiceAudioSource = null;
+      voiceAudioElement = null;
+      voiceUtteranceResolve = null;
+      try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch (cleanupError) {}
+      if (voiceAudioObjectUrl) {
+        URL.revokeObjectURL(voiceAudioObjectUrl);
+        voiceAudioObjectUrl = null;
+      }
+      if (error) reject(error);
+      else resolve();
+    };
+
+    audio.onplay = () => {
+      if (token === voiceUtteranceToken && voiceSessionActive) {
+        fallbackSpeechActive = false;
+        setVoiceMode("speaking");
+      }
+    };
+    audio.onended = () => finish();
+    audio.onerror = () => finish(new Error("The generated voice audio could not be played on this device."));
+
+    const connectAnalyser = async () => {
+      const context = await prepareVoiceAudioContext();
+      if (token !== voiceUtteranceToken) return;
+      if (context) {
+        try {
+          const analyser = context.createAnalyser();
+          analyser.fftSize = 512;
+          analyser.smoothingTimeConstant = 0.58;
+          const source = context.createMediaElementSource(audio);
+          source.connect(analyser);
+          analyser.connect(context.destination);
+          voiceAudioSource = source;
+          voiceAudioAnalyser = analyser;
+          voiceAudioSamples = new Uint8Array(analyser.fftSize);
+        } catch (error) {
+          console.warn("Gozie could not attach audio analysis to this playback:", error);
+        }
+      }
+      if (token !== voiceUtteranceToken || !voiceSessionActive) { finish(); return; }
+      try {
+        if (context?.state === "suspended") await context.resume();
+        await audio.play();
+      } catch (error) { finish(error); }
+    };
+    connectAnalyser().catch(error => finish(error));
+  });
+}
+
+function readSpeechEnergy(time) {
+  let measured = 0;
+  if (voiceAudioAnalyser && voiceAudioSamples) {
+    voiceAudioAnalyser.getByteTimeDomainData(voiceAudioSamples);
+    let sum = 0;
+    for (let i = 0; i < voiceAudioSamples.length; i++) {
+      const sample = (voiceAudioSamples[i] - 128) / 128;
+      sum += sample * sample;
+    }
+    const rms = Math.sqrt(sum / voiceAudioSamples.length);
+    measured = Math.min(1, Math.max(0, (rms - 0.008) * 8.5));
+  } else if (fallbackSpeechActive) {
+    const phase = Math.max(0, time - fallbackSpeechStartedAt) * 0.016;
+    measured = Math.pow(Math.max(0, Math.sin(phase)), 1.35) * 0.34;
+  }
+  voiceSpeechEnergy += (measured - voiceSpeechEnergy) * (measured > voiceSpeechEnergy ? 0.43 : 0.2);
+  return voiceSpeechEnergy;
 }
 
 function stopLiveVoiceSession() {
