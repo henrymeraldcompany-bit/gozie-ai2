@@ -12,6 +12,7 @@ const captionsButton = byId("liveCharacterCaptions");
 const captionPanel = byId("liveCharacterCaption");
 const micButton = byId("liveCharacterMic");
 const speakerButton = byId("liveCharacterSpeaker");
+const voiceSelect = byId("liveCharacterVoiceSelect");
 const notice = byId("liveCharacterNotice");
 
 let THREE = null;
@@ -41,6 +42,23 @@ let voiceTurnInFlight = false;
 let voiceUtterance = null;
 let voiceUtteranceResolve = null;
 let voiceUtteranceToken = 0;
+let selectedVoiceSpeaker = "luna";
+let voiceAudioElement = null;
+let voiceAudioContext = null;
+let voiceAudioAnalyser = null;
+let voiceAudioSource = null;
+let voiceAudioSamples = null;
+let voiceAudioObjectUrl = null;
+let voiceSpeechEnergy = 0;
+let fallbackSpeechStartedAt = 0;
+let fallbackSpeechActive = false;
+
+const VOICE_STORAGE_KEY = "gozie_live_voice_v1";
+const GOZIE_AI_VOICES = [
+  ["angus","Angus"],["asteria","Asteria"],["arcas","Arcas"],["orion","Orion"],
+  ["orpheus","Orpheus"],["athena","Athena"],["luna","Luna"],["zeus","Zeus"],
+  ["perseus","Perseus"],["helios","Helios"],["hera","Hera"],["stella","Stella"]
+];
 
 const THEME_STORAGE_KEY = "gozie_theme_v1";
 const ACCENT_STORAGE_KEY = "gozie_accent_v1";
