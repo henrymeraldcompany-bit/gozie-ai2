@@ -2862,6 +2862,7 @@ if ('serviceWorker' in navigator) {
     let registration = null;
     let reloadPending = false;
     let reloadStarted = false;
+    let hadController = Boolean(navigator.serviceWorker.controller);
     let checkTimer = 0;
     let idleTimer = 0;
 
@@ -2886,6 +2887,10 @@ if ('serviceWorker' in navigator) {
     };
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) {
+        hadController = true;
+        return; // First install: the current page already has the latest code.
+      }
       if (reloadStarted) return;
       reloadPending = true;
       reloadWhenSafe();
