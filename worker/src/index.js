@@ -44,7 +44,7 @@ const SUSPICIOUS_ACCESS_PATTERN =
   /\b(?:break into|gain access to|take over|compromise)\b.{0,55}\b(?:someone else's|another person's|a stranger's|a neighbour's|a neighbor's)?\s*(?:account|phone|device|computer|network|system|server|website|email|wi[ -]?fi)\b|\b(?:steal|harvest|dump)\b.{0,45}\b(?:passwords?|credentials?|accounts?|private keys?)\b/i;
 
 const CONTEXT_DEPENDENT_PATTERN =
-  /\b(?:it|that|this|those|these|them|above|previous|earlier|same thing|continue|go on|tell me more|elaborate)\b/i;
+  /^\s*(?:(?:and|so|then|okay)\s+)?(?:what about|how about|explain (?:it|that|this)|describe (?:it|that|this)|summari[sz]e (?:it|that|this)|tell me more|continue|go on|elaborate|what do you mean|how so|do (?:it|that)|make (?:it|that)|change (?:it|that)|fix (?:it|that)|rewrite (?:it|that))\b/i;
 
 function shouldRecoverHackingFalsePositive(question, answer) {
   const q = String(question || "").trim();
@@ -54,6 +54,7 @@ function shouldRecoverHackingFalsePositive(question, answer) {
   if (CYBER_REQUEST_PATTERN.test(q) || SUSPICIOUS_ACCESS_PATTERN.test(q)) return false;
   if (HACK_WORD_PATTERN.test(q.replace(EVERYDAY_HACK_PATTERN, " "))) return false;
   if (CONTEXT_DEPENDENT_PATTERN.test(q)) return false;
+  if (q.split(/\s+/).length <= 5 && /\b(?:it|that|this|those|these|them)\b/i.test(q)) return false;
   return true;
 }
 
