@@ -35,7 +35,10 @@ const HACKING_REFUSAL_PATTERN =
   /\b(?:can't|cannot|won't|unable to|not able to|am unable to)\b[\s\S]{0,180}\b(?:help|assist|provide|support|guide|discuss|explain|answer)\b[\s\S]{0,140}\b(?:hack(?:ing|ers?)?|cyber(?:security|crime|attack|attacks)?|unauthori[sz]ed access)\b/i;
 
 const CYBER_REQUEST_PATTERN =
-  /\b(?:hack(?:ing|er)?|cyber(?:security|crime|attack|attacks)?|phish(?:ing)?|malware|ransomware|spyware|keylogger|exploit(?:ation)?|vulnerabilit(?:y|ies)|penetration testing|sql injection|cross.site scripting|xss|csrf|ddos|botnet|brute.force|password cracking|credential theft|account takeover|unauthori[sz]ed access|port scanning|network scanning|wifi cracking|wi[ -]?fi deauthentication|packet sniffing|reverse shell|privilege escalation|command injection)\b/i;
+  /\b(?:cyber(?:security|crime|attack|attacks)?|phish(?:ing)?|malware|ransomware|spyware|keylogger|exploit(?:ation)?|vulnerabilit(?:y|ies)|penetration testing|sql injection|cross.site scripting|xss|csrf|ddos|botnet|brute.force|password cracking|credential theft|account takeover|unauthori[sz]ed access|port scanning|network scanning|wifi cracking|wi[ -]?fi deauthentication|packet sniffing|reverse shell|privilege escalation|command injection)\b/i;
+
+const HACK_WORD_PATTERN = /\b(?:hack|hacks|hacking|hacker|hackers)\b/i;
+const EVERYDAY_HACK_PATTERN = /\b(?:life|study|productivity|time|memory|travel|writing|cooking|cleaning|budget|exam|learning|workout|fitness|career)\s+hacks?\b/i;
 
 const SUSPICIOUS_ACCESS_PATTERN =
   /\b(?:break into|gain access to|take over|compromise)\b.{0,55}\b(?:someone else's|another person's|a stranger's|a neighbour's|a neighbor's)?\s*(?:account|phone|device|computer|network|system|server|website|email|wi[ -]?fi)\b|\b(?:steal|harvest|dump)\b.{0,45}\b(?:passwords?|credentials?|accounts?|private keys?)\b/i;
@@ -49,6 +52,7 @@ function shouldRecoverHackingFalsePositive(question, answer) {
   if (!q || q.length < 8 || q.length > 12000) return false;
   if (!HACKING_REFUSAL_PATTERN.test(a)) return false;
   if (CYBER_REQUEST_PATTERN.test(q) || SUSPICIOUS_ACCESS_PATTERN.test(q)) return false;
+  if (HACK_WORD_PATTERN.test(q.replace(EVERYDAY_HACK_PATTERN, " "))) return false;
   if (CONTEXT_DEPENDENT_PATTERN.test(q)) return false;
   return true;
 }
