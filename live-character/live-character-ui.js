@@ -653,7 +653,7 @@ async function speakLiveResponse(text) {
   }
 }
 
-async function handleLiveVoiceTurn(transcript) {
+async function handleLiveVoiceTurn(transcript, { typed = false } = {}) {
   if (!voiceSessionActive || voiceTurnInFlight) return;
   voiceTurnInFlight = true;
   setVoiceMode("thinking");
@@ -678,10 +678,28 @@ async function handleLiveVoiceTurn(transcript) {
     voiceTurnInFlight = false;
   }
 
-  if (voiceSessionActive) {
+  if (voiceSessionActive && !typed) {
     setVoiceMode("listening");
     window.setTimeout(() => startVoiceRecognition(), 260);
+  } else if (voiceSessionActive && typed) {
+    setVoiceMode("off");
   }
+}
+
+function sendTypedLiveMessage() {
+  const field = byId("liveCharacterTextInput");
+  const text = String(field?.value || "").trim();
+  if (!text || voiceTurnInFlight) return;
+  const bridge = window.GozieLiveVoiceBridge;
+  if (!bridge?.canUse?.()) {
+    showNotice("Sign in with your verified Gozie AI account before sending a live message.");
+    return;
+  }
+  voiceSessionActive = true;
+  clearVoiceRecognition();
+  prepareVoiceAudioContext().catch(() => {});
+  if (field) field.value = "";
+  handleLiveVoiceTurn(text, { typed: true });
 }
 
 function toggleLiveVoiceSession() {
@@ -1048,6 +1066,22 @@ captionsButton?.addEventListener("click", () => {
 });
 
 micButton?.addEventListener("click", toggleLiveVoiceSession);
+const textEntryPanel = byId("liveCharacterTextEntry");
+const textEntryToggle = byId("liveCharacterTextToggle");
+const textInput = byId("liveCharacterTextInput");
+const textForm = byId("liveCharacterTextForm");
+textEntryToggle?.addEventListener("click", () => {
+  const opening = textEntryPanel?.hidden !== false;
+  if (textEntryPanel) textEntryPanel.hidden = !opening;
+  textEntryToggle.setAttribute("aria-expanded", String(opening));
+  textEntryToggle.textContent = opening ? "Hide typing" : "Type instead";
+  if (opening) window.setTimeout(() => textInput?.focus(), 60);
+});
+textForm?.addEventListener("submit", event => {
+  event.preventDefault();
+  sendTypedLiveMessage();
+});
+
 speakerButton?.addEventListener("click", toggleLiveSpeaker);
 
 document.addEventListener("keydown", event => {
