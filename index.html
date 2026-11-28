@@ -958,6 +958,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
         goziePanel: null,
         gozieEntryId: gozieRootEntryId,
         gozieParentEntryId: null,
+        goziePanelPath: [],
         gozieRoot: true
       }, '', location.href);
       return true;
@@ -986,6 +987,9 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
         goziePanel: panel || null,
         gozieEntryId: makeId(),
         gozieParentEntryId: parent.gozieEntryId || gozieRootEntryId,
+        goziePanelPath: panel
+          ? [...(Array.isArray(parent.goziePanelPath) ? parent.goziePanelPath : []), panel]
+          : (Array.isArray(parent.goziePanelPath) ? parent.goziePanelPath : []),
         gozieRoot: false
       };
       history.pushState(nextState, '', location.href);
@@ -1010,6 +1014,21 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
         return false;
       } catch (error) {
         console.error('Gozie AI could not navigate back:', error);
+        return false;
+      }
+    },
+    backToApp() {
+      try {
+        const current = history.state || {};
+        const panels = Array.isArray(current.goziePanelPath) ? current.goziePanelPath : [];
+        const liveIndex = panels.indexOf('live-character');
+        if (current[GOZIE_HISTORY_KEY] !== true || liveIndex < 0) return false;
+        const steps = panels.length - liveIndex;
+        if (steps < 1) return false;
+        history.go(-steps);
+        return true;
+      } catch (error) {
+        console.error('Gozie AI could not return from Live Chat to the app screen:', error);
         return false;
       }
     },
@@ -2735,8 +2754,10 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       return;
     }
 
-    if (state.goziePanel === 'live-character') {
-      window.dispatchEvent(new CustomEvent('gozie:navigation-forward-live'));
+    if (typeof state.goziePanel === 'string' && state.goziePanel.startsWith('live-character')) {
+      window.dispatchEvent(new CustomEvent('gozie:navigation-restore', {
+        detail: { panel: state.goziePanel }
+      }));
       return;
     }
 
