@@ -994,6 +994,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
         goziePanel: panel || null,
         gozieEntryId: makeId(),
         gozieParentEntryId: parent.gozieEntryId || gozieRootEntryId,
+        gozieParentPanel: parent.goziePanel || null,
         goziePanelPath: panel
           ? [...(Array.isArray(parent.goziePanelPath) ? parent.goziePanelPath : []), panel]
           : (Array.isArray(parent.goziePanelPath) ? parent.goziePanelPath : []),
@@ -1009,6 +1010,74 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
 
   window.GozieNavigation = Object.freeze({
     push(route, panel = null) { return pushGozieHistory(route, panel); },
+    ensureLivePanel() {
+      try {
+        const current = history.state || {};
+        if (current[GOZIE_HISTORY_KEY] === true &&
+            current.gozieRoute === 'chat' &&
+            current.goziePanel === 'live-character') return true;
+
+        // A previously hidden settings entry can remain at the top of history
+        // after an interrupted panel transition. Convert it back into the
+        // visible Live Chat base instead of nesting another settings entry.
+        if (current[GOZIE_HISTORY_KEY] === true &&
+            current.goziePanel === 'live-character-settings' &&
+            $('liveCharacterSettingsPanel')?.hidden) {
+          const currentPath = Array.isArray(current.goziePanelPath) ? current.goziePanelPath : [];
+          const parentPath = currentPath.slice(0, -1);
+          const nextState = {
+            ...current,
+            goziePanel: 'live-character',
+            gozieEntryId: makeId(),
+            goziePanelPath: parentPath.length ? parentPath : ['live-character'],
+            gozieParentPanel: current.gozieParentPanel || null
+          };
+          history.replaceState(nextState, '', location.href);
+          return true;
+        }
+        return pushGozieHistory('chat', 'live-character');
+      } catch (error) {
+        console.error('Gozie AI could not prepare the Live Chat history entry:', error);
+        return false;
+      }
+    },
+    closePanel(panel, fallbackPanel) {
+      try {
+        const current = history.state || {};
+        if (current[GOZIE_HISTORY_KEY] !== true || current.goziePanel !== panel) return false;
+
+        const panelPath = Array.isArray(current.goziePanelPath) ? current.goziePanelPath : [];
+        const inferredParent = panelPath.length > 1 ? panelPath[panelPath.length - 2] : null;
+        const parentPanel = current.gozieParentPanel || inferredParent;
+
+        // Use browser Back only when the current entry is known to have been
+        // opened directly from the expected Live Chat base entry.
+        if (parentPanel === fallbackPanel && current.gozieParentEntryId) {
+          history.back();
+          return true;
+        }
+
+        // If history is incomplete or was restored from an older app version,
+        // rewrite only the current entry as the Live Chat base. This prevents
+        // the settings close action from navigating out of Live Chat.
+        const parentPath = panelPath.slice(0, -1);
+        const nextState = {
+          ...current,
+          goziePanel: fallbackPanel,
+          gozieEntryId: makeId(),
+          goziePanelPath: parentPath.length ? parentPath : [fallbackPanel],
+          gozieParentPanel: null
+        };
+        history.replaceState(nextState, '', location.href);
+        window.dispatchEvent(new CustomEvent('gozie:navigation-restore', {
+          detail: { panel: fallbackPanel }
+        }));
+        return true;
+      } catch (error) {
+        console.error('Gozie AI could not close the Live Chat panel:', error);
+        return false;
+      }
+    },
     back() {
       try {
         const current = history.state || {};
@@ -2216,6 +2285,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   }
 
   async function generateImageInChat(promptText,files,metadata) {
+    const restoreComposerFocus = !document.body.classList.contains('live-character-active');
     if(!currentUser || !currentUser.emailVerified) { setImageGenerationMode(false); notify('Sign in with your verified Gozie AI account to create or edit images.'); openAuth(); return; }
     const photos=files.filter(file=>file.type.startsWith('image/'));
     if(files.some(file=>!file.type.startsWith('image/')) || photos.length>1) {notify('Image mode accepts one photo at a time. Remove other attachments first.');return;}
@@ -2247,10 +2317,12 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       addMessage('assistant',error.message||'Image creation failed. Please try again.');
     } finally {
       loadingIndicator.remove();
-      busy=false; setSending(false); setImageGenerationMode(false); $('prompt').focus();
+      busy=false; setSending(false); setImageGenerationMode(false);
+      if(restoreComposerFocus) $('prompt').focus();
     }
   }
   async function sendMessage(text,editIndex=null,attachments=[]) {
+    const restoreComposerFocus = !document.body.classList.contains('live-character-active');
     if(busy) return null; const promptText=String(text||'').trim();
     if(!promptText && !attachments.length) return null;
     const finalPrompt=promptText || (attachments.length?'Please examine the attached item(s) and help me understand them.':'');
@@ -2320,7 +2392,11 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       const fallback='I’m having trouble responding right now. Diagnostic: '+detail;
       addMessage('assistant',fallback);
       return fallback;
-    } finally { busy=false; setSending(false); $('prompt').focus(); }
+    } finally {
+      busy=false;
+      setSending(false);
+      if(restoreComposerFocus) $('prompt').focus();
+    }
   }
 
   async function askGozieFromLiveVoice(text) {
@@ -2749,6 +2825,15 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     const liveIsOpen = document.body.classList.contains('live-character-active');
 
     if (!isGozieEntry) {
+      // If Android/browser Back lands outside the internal history while the
+      // Live Chat settings panel is visible, dismiss settings first. Never
+      // interpret that panel-level Back action as a request to close Live Chat.
+      if (liveIsOpen && !$('liveCharacterSettingsPanel').hidden) {
+        window.dispatchEvent(new CustomEvent('gozie:navigation-restore', {
+          detail: { panel: 'live-character' }
+        }));
+        return;
+      }
       // Recover a same-document history entry that was replaced by the browser
       // or another script while an internal screen is active. Re-establish the
       // chat root before exposing the underlying app view.
@@ -2759,6 +2844,14 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
         renderChat();
         if ($('sidebar').classList.contains('open') || $('drawerScrim').classList.contains('show')) closeSidebar();
       }
+      return;
+    }
+
+    if (liveIsOpen && !$('liveCharacterSettingsPanel').hidden &&
+        !(typeof state.goziePanel === 'string' && state.goziePanel.startsWith('live-character'))) {
+      window.dispatchEvent(new CustomEvent('gozie:navigation-restore', {
+        detail: { panel: 'live-character' }
+      }));
       return;
     }
 
