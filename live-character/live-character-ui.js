@@ -24,6 +24,12 @@ let resizeObserver = null;
 let opened = false;
 let baseY = 0;
 let noticeTimer = 0;
+let motionState = "idle";
+let motionStateStartedAt = 0;
+let turnAnimation = null;
+let dragPointerId = null;
+let dragLastX = 0;
+let liveHistoryEntry = false;
 
 const THEME_STORAGE_KEY = "gozie_theme_v1";
 const ACCENT_STORAGE_KEY = "gozie_accent_v1";
@@ -193,18 +199,169 @@ function resizeRenderer() {
   camera.updateProjectionMatrix();
 }
 
+function updateMotionControls() {
+  const controls = [
+    ["liveCharacterStand", "idle"],
+    ["liveCharacterListen", "listening"],
+    ["liveCharacterSpeak", "speaking"],
+    ["liveCharacterWalk", "walking"]
+  ];
+  controls.forEach(([id, state]) => {
+    const button = byId(id);
+    if (!button) return;
+    const active = motionState === state && !turnAnimation;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  const turnButton = byId("liveCharacterTurn");
+  if (turnButton) {
+    const turning = !!turnAnimation;
+    turnButton.classList.toggle("active", turning);
+    turnButton.setAttribute("aria-pressed", String(turning));
+  }
+}
+
+function setCharacterMotion(nextState) {
+  const allowed = ["idle", "listening", "speaking", "walking"];
+  if (!allowed.includes(nextState)) return false;
+  if (!character) {
+    showNotice("Open Live Chat to load Gozie's character first.");
+    return false;
+  }
+  turnAnimation = null;
+  motionState = nextState;
+  motionStateStartedAt = performance.now();
+  updateMotionControls();
+  window.dispatchEvent(new CustomEvent("gozie:character-state-change", {
+    detail: { state: motionState }
+  }));
+  return true;
+}
+
+function turnCharacterAround() {
+  if (!character) {
+    showNotice("Open Live Chat to load Gozie's character first.");
+    return;
+  }
+  const now = performance.now();
+  turnAnimation = {
+    from: character.root.rotation.y,
+    to: character.root.rotation.y + Math.PI * 2,
+    startedAt: now,
+    duration: 2450
+  };
+  motionState = "turning";
+  motionStateStartedAt = now;
+  updateMotionControls();
+  window.dispatchEvent(new CustomEvent("gozie:character-state-change", {
+    detail: { state: "turning" }
+  }));
+}
+
+function animateCharacter(time) {
+  if (!character) return;
+
+  const parts = character.parts;
+  const elapsed = Math.max(0, (time - motionStateStartedAt) / 1000);
+  const walking = motionState === "walking";
+  const listening = motionState === "listening";
+  const speaking = motionState === "speaking";
+  const step = walking ? Math.sin(time * 0.0072) : 0;
+  const idleBreath = Math.sin(time * 0.00135);
+  const talkGesture = speaking ? Math.sin(elapsed * 3.2) : 0;
+  const listenTilt = listening ? 1 : 0;
+
+  if (turnAnimation) {
+    const raw = Math.min(1, (time - turnAnimation.startedAt) / turnAnimation.duration);
+    const eased = raw < 0.5
+      ? 4 * raw * raw * raw
+      : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+    character.root.rotation.y = turnAnimation.from + (turnAnimation.to - turnAnimation.from) * eased;
+    if (raw >= 1) {
+      character.root.rotation.y = turnAnimation.to;
+      turnAnimation = null;
+      motionState = "idle";
+      motionStateStartedAt = time;
+      updateMotionControls();
+      window.dispatchEvent(new CustomEvent("gozie:character-state-change", {
+        detail: { state: "idle" }
+      }));
+    }
+  }
+
+  character.root.position.y = baseY
+    + idleBreath * 0.014
+    + (walking ? Math.abs(step) * 0.035 : 0);
+
+  // Gentle whole-body posture, independent of the mouthless face.
+  parts.hips.rotation.y = Math.sin(time * 0.0009) * 0.018;
+  parts.hips.rotation.z = Math.sin(time * 0.0011) * 0.012;
+  parts.torso.rotation.x = listening ? -0.045 : speaking ? Math.sin(elapsed * 2.2) * 0.035 : 0;
+  parts.torso.rotation.z = Math.sin(time * 0.0012) * 0.012
+    + (speaking ? talkGesture * 0.025 : 0);
+  parts.head.rotation.y = Math.sin(time * 0.00055) * 0.035
+    + (listening ? 0.12 : speaking ? Math.sin(elapsed * 1.7) * 0.075 : 0);
+  parts.head.rotation.x = listening ? -0.065 : speaking ? Math.sin(elapsed * 2.1) * 0.035 : Math.sin(time * 0.0008) * 0.012;
+  parts.head.rotation.z = Math.sin(time * 0.0008) * 0.012
+    + (listening ? -0.035 : speaking ? Math.sin(elapsed * 1.8) * 0.025 : 0);
+  parts.halo.rotation.z = Math.sin(time * 0.00075) * 0.012;
+
+  // Arms gesture while speaking and swing naturally while walking.
+  const leftArm = parts.arms.left;
+  const rightArm = parts.arms.right;
+  if (walking) {
+    leftArm.shoulder.rotation.x = step * 0.28;
+    rightArm.shoulder.rotation.x = -step * 0.28;
+    leftArm.shoulder.rotation.z = -0.035;
+    rightArm.shoulder.rotation.z = 0.035;
+    leftArm.elbow.rotation.z = -0.04;
+    rightArm.elbow.rotation.z = 0.04;
+  } else {
+    leftArm.shoulder.rotation.x = speaking ? Math.sin(elapsed * 2.5) * 0.09 : 0;
+    rightArm.shoulder.rotation.x = speaking ? -Math.sin(elapsed * 2.5 + 0.6) * 0.09 : 0;
+    leftArm.shoulder.rotation.z = -0.045 - (speaking ? Math.max(0, talkGesture) * 0.20 : 0);
+    rightArm.shoulder.rotation.z = 0.045 + (speaking ? Math.max(0, -talkGesture) * 0.20 : 0);
+    leftArm.elbow.rotation.z = speaking ? -0.10 - Math.max(0, talkGesture) * 0.16 : 0;
+    rightArm.elbow.rotation.z = speaking ? 0.10 + Math.max(0, -talkGesture) * 0.16 : 0;
+  }
+  leftArm.hand.rotation.x = speaking ? Math.sin(elapsed * 3.2) * 0.12 : 0;
+  rightArm.hand.rotation.x = speaking ? Math.sin(elapsed * 3.2 + 1) * 0.12 : 0;
+
+  // Alternating steps are animated in place so the full character stays centred.
+  const leftLeg = parts.legs.left;
+  const rightLeg = parts.legs.right;
+  if (walking) {
+    leftLeg.thigh.rotation.x = step * 0.38;
+    rightLeg.thigh.rotation.x = -step * 0.38;
+    leftLeg.knee.rotation.x = Math.max(0, -step) * 0.65;
+    rightLeg.knee.rotation.x = Math.max(0, step) * 0.65;
+    leftLeg.foot.rotation.x = -leftLeg.knee.rotation.x * 0.35;
+    rightLeg.foot.rotation.x = -rightLeg.knee.rotation.x * 0.35;
+  } else {
+    leftLeg.thigh.rotation.x = 0;
+    rightLeg.thigh.rotation.x = 0;
+    leftLeg.knee.rotation.x = 0;
+    rightLeg.knee.rotation.x = 0;
+    leftLeg.foot.rotation.x = 0;
+    rightLeg.foot.rotation.x = 0;
+  }
+
+  // Blink the two eyes; the face remains a smooth screen with no mouth.
+  const blinkPhase = time % 5100;
+  const blink = blinkPhase > 95 && blinkPhase < 185 ? 0.18 : 1;
+  parts.eyes.forEach(eye => { eye.scale.y = 0.115 * blink; });
+
+  // A restrained chest-light pulse makes speech gestures easier to read.
+  if (character.materials?.accent) {
+    character.materials.accent.emissiveIntensity = 0.48 + (speaking ? (0.12 + Math.sin(elapsed * 5) * 0.12) : 0);
+  }
+}
+
 function startAnimation() {
   if (animationFrame || !renderer || !opened) return;
   const tick = time => {
     if (!opened) { animationFrame = 0; return; }
-    if (character) {
-      character.root.position.y = baseY + Math.sin(time * 0.00125) * 0.018;
-      character.parts.head.rotation.y = Math.sin(time * 0.00055) * 0.035;
-      character.parts.head.rotation.z = Math.sin(time * 0.0008) * 0.012;
-      const blinkPhase = time % 4700;
-      const blink = blinkPhase > 90 && blinkPhase < 185 ? 0.22 : 1;
-      character.parts.eyes.forEach(eye => { eye.scale.y = 0.115 * blink; });
-    }
+    animateCharacter(time);
     renderer.render(scene, camera);
     animationFrame = requestAnimationFrame(tick);
   };
@@ -213,21 +370,60 @@ function startAnimation() {
 
 async function openCharacter() {
   if (opened) return;
+  try {
+    history.pushState({
+      ...(history.state || {}),
+      __gozieAIInternal: true,
+      gozieRoute: "chat",
+      goziePanel: "live-character"
+    }, "", location.href);
+    liveHistoryEntry = true;
+  } catch (error) {
+    console.warn("Gozie Live Chat could not add a Back-button entry:", error);
+  }
   setOverlayState(true);
   try {
     await initializeRenderer();
+    setCharacterMotion("idle");
   } catch (error) {
     console.error("Gozie Live Character could not initialize:", error);
     showNotice("The 3D character could not load. Check your internet connection and WebGL support.");
   }
 }
 
-function closeCharacter() {
+function closeCharacter(fromPopState = false) {
+  if (!opened) return;
+  const shouldReturnInHistory = liveHistoryEntry && !fromPopState;
+  liveHistoryEntry = false;
   setOverlayState(false);
+  if (shouldReturnInHistory) {
+    try { history.back(); } catch (error) {
+      console.warn("Gozie Live Chat could not return to the previous app screen:", error);
+    }
+  }
 }
 
 watchAppearanceChanges();
 syncCharacterAppearance();
+
+window.GozieLiveCharacter = Object.freeze({
+  setState: setCharacterMotion,
+  stand: () => setCharacterMotion("idle"),
+  listen: () => setCharacterMotion("listening"),
+  speak: () => setCharacterMotion("speaking"),
+  walk: () => setCharacterMotion("walking"),
+  turnAround: turnCharacterAround,
+  getState: () => motionState
+});
+window.addEventListener("gozie:live-character-state", event => {
+  const state = event.detail?.state;
+  if (state === "turning") turnCharacterAround();
+  else if (state) setCharacterMotion(state);
+});
+
+window.addEventListener("popstate", () => {
+  if (opened && liveHistoryEntry) closeCharacter(true);
+});
 
 openButton?.addEventListener("click", openCharacter);
 exitButton?.addEventListener("click", closeCharacter);
@@ -241,6 +437,39 @@ settingsClose?.addEventListener("click", () => {
   settingsPanel.hidden = true;
   settingsButton?.setAttribute("aria-expanded", "false");
 });
+
+byId("liveCharacterStand")?.addEventListener("click", () => setCharacterMotion("idle"));
+byId("liveCharacterListen")?.addEventListener("click", () => setCharacterMotion("listening"));
+byId("liveCharacterSpeak")?.addEventListener("click", () => setCharacterMotion("speaking"));
+byId("liveCharacterWalk")?.addEventListener("click", () => setCharacterMotion("walking"));
+byId("liveCharacterTurn")?.addEventListener("click", turnCharacterAround);
+
+canvasHost?.addEventListener("pointerdown", event => {
+  if (!character || !opened || event.target !== renderer?.domElement) return;
+  dragPointerId = event.pointerId;
+  dragLastX = event.clientX;
+  canvasHost.classList.add("dragging");
+  try { canvasHost.setPointerCapture(event.pointerId); } catch (error) {}
+});
+canvasHost?.addEventListener("pointermove", event => {
+  if (dragPointerId !== event.pointerId || !character) return;
+  const deltaX = event.clientX - dragLastX;
+  dragLastX = event.clientX;
+  if (Math.abs(deltaX) > 0) {
+    turnAnimation = null;
+    character.root.rotation.y += deltaX * 0.012;
+    if (motionState === "turning") setCharacterMotion("idle");
+    updateMotionControls();
+  }
+});
+const finishCharacterDrag = event => {
+  if (dragPointerId !== event.pointerId) return;
+  try { if (canvasHost.hasPointerCapture(event.pointerId)) canvasHost.releasePointerCapture(event.pointerId); } catch (error) {}
+  dragPointerId = null;
+  canvasHost.classList.remove("dragging");
+};
+canvasHost?.addEventListener("pointerup", finishCharacterDrag);
+canvasHost?.addEventListener("pointercancel", finishCharacterDrag);
 
 captionsButton?.addEventListener("click", () => {
   const show = captionsButton.getAttribute("aria-pressed") !== "true";
