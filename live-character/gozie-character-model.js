@@ -1,15 +1,15 @@
 /**
- * Gozie AI mouthless full-body character model.
+ * Gozie AI full-body character model with a subtle speech-synchronised mouth.
  * Procedural Three.js model, kept modular for the later Live Character screen.
  * Front faces +Z; up is +Y. No mouth mesh or mouth animation is created.
  */
-export const GOZIE_CHARACTER_MODEL_VERSION = "1.0.0";
+export const GOZIE_CHARACTER_MODEL_VERSION = "1.1.0";
 
 export function createGozieCharacter(THREE, options = {}) {
   if (!THREE || !THREE.Group || !THREE.Mesh) throw new TypeError("A Three.js namespace is required.");
   const root = new THREE.Group();
   root.name = "GozieCharacterRoot";
-  root.userData.gozieModel = { name: "Gozie AI", version: GOZIE_CHARACTER_MODEL_VERSION, mouthless: true, animationReady: true, frontDirection: "+Z" };
+  root.userData.gozieModel = { name: "Gozie AI", version: GOZIE_CHARACTER_MODEL_VERSION, mouthless: true, animationReady: true, mouth: true, frontDirection: "+Z" };
 
   const mats = {
     white: new THREE.MeshStandardMaterial({ color: "#fbfbf8", roughness: .42, metalness: .12 }),
@@ -20,6 +20,7 @@ export function createGozieCharacter(THREE, options = {}) {
     accent: new THREE.MeshStandardMaterial({ color: "#4aa8ff", emissive: "#4aa8ff", emissiveIntensity: .48, metalness: .18, roughness: .22 }),
     glow: new THREE.MeshBasicMaterial({ color: "#4aa8ff", transparent: true, opacity: .23, depthWrite: false }),
     visor: new THREE.MeshPhysicalMaterial({ color: "#080d16", roughness: .16, metalness: .28, clearcoat: 1 }),
+    mouth: new THREE.MeshPhysicalMaterial({ color: "#020509", roughness: .2, metalness: .12, clearcoat: .8, clearcoatRoughness: .12 }),
     eye: new THREE.MeshBasicMaterial({ color: "#e7faff" }),
     sole: new THREE.MeshStandardMaterial({ color: "#343b46", roughness: .5 })
   };
@@ -119,6 +120,10 @@ export function createGozieCharacter(THREE, options = {}) {
     ball(head,side < 0 ? "LeftEyeGlow" : "RightEyeGlow",mats.glow,[x,-.03,.545],[.11,.16,.03]);
     ball(head,side < 0 ? "LeftEye" : "RightEye",mats.eye,[x,-.03,.57],[.068,.115,.025]);
   }
+  // A narrow, dark mouth sits flush with the visor so it blends into the
+  // black face at rest and opens subtly while the speech audio is playing.
+  const mouth = ball(head,"SpeechMouth",mats.mouth,[0,-.205,.552],[.078,.018,.016]);
+  mouth.userData.closedScaleY = mouth.scale.y;
   const star = new THREE.Shape();
   for (let i=0;i<8;i++) { const r=i%2===0?.14:.05, a=Math.PI*i/4-Math.PI/2, x=Math.cos(a)*r, y=Math.sin(a)*r; i===0?star.moveTo(x,y):star.lineTo(x,y); }
   star.closePath();
@@ -161,6 +166,7 @@ export function createGozieCharacter(THREE, options = {}) {
   ball(halo,"HaloTopGlow",mats.glow,[0,.78,.04],[.14,.14,.025]);
 
   parts.face = head.getObjectByName("FaceGlassVisor");
+  parts.mouth = mouth;
   parts.eyes = [head.getObjectByName("LeftEye"),head.getObjectByName("RightEye")];
   parts.materials = mats;
 
