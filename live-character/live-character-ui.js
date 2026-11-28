@@ -30,6 +30,17 @@ let turnAnimation = null;
 let dragPointerId = null;
 let dragLastX = 0;
 let liveHistoryEntry = false;
+let voiceRecognition = null;
+let voiceSessionActive = false;
+let voiceMode = "off";
+let voiceSpeakerMuted = false;
+let voiceFinalParts = [];
+let voiceInterimText = "";
+let voiceSilenceTimer = 0;
+let voiceTurnInFlight = false;
+let voiceUtterance = null;
+let voiceUtteranceResolve = null;
+let voiceUtteranceToken = 0;
 
 const THEME_STORAGE_KEY = "gozie_theme_v1";
 const ACCENT_STORAGE_KEY = "gozie_accent_v1";
@@ -102,6 +113,7 @@ function showNotice(message) {
 
 function setOverlayState(isOpen) {
   opened = isOpen;
+  if (!isOpen) stopLiveVoiceSession();
   overlay.classList.toggle("open", isOpen);
   overlay.setAttribute("aria-hidden", String(!isOpen));
   document.body.classList.toggle("live-character-active", isOpen);
@@ -197,6 +209,298 @@ function resizeRenderer() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+}
+
+
+function setVoiceCaption(text) {
+  if (!captionPanel) return;
+  captionPanel.textContent = text;
+  if (captionsButton?.getAttribute("aria-pressed") === "true") captionPanel.hidden = false;
+}
+
+function setVoiceMode(nextMode) {
+  voiceMode = nextMode;
+  const active = nextMode !== "off";
+  if (micButton) {
+    micButton.classList.toggle("accent-active", active);
+    micButton.setAttribute("aria-pressed", String(active));
+    micButton.setAttribute("aria-label", nextMode === "off"
+      ? "Start live conversation"
+      : nextMode === "speaking" ? "Interrupt Gozie and speak" : "Stop live conversation");
+    micButton.title = nextMode === "off"
+      ? "Start live conversation"
+      : nextMode === "speaking" ? "Tap to interrupt" : "Stop live conversation";
+  }
+  if (nextMode === "listening") setCharacterMotion("listening");
+  else if (nextMode === "speaking") setCharacterMotion("speaking");
+  else if (nextMode === "thinking" || nextMode === "off") setCharacterMotion("idle");
+}
+
+function clearVoiceSilenceTimer() {
+  if (voiceSilenceTimer) window.clearTimeout(voiceSilenceTimer);
+  voiceSilenceTimer = 0;
+}
+
+function clearVoiceRecognition() {
+  clearVoiceSilenceTimer();
+  const active = voiceRecognition;
+  voiceRecognition = null;
+  if (active) {
+    active.onresult = null;
+    active.onerror = null;
+    active.onend = null;
+    try { active.stop(); } catch (error) {}
+  }
+}
+
+function stopVoiceSpeech() {
+  voiceUtteranceToken++;
+  const resolve = voiceUtteranceResolve;
+  voiceUtteranceResolve = null;
+  voiceUtterance = null;
+  try { window.speechSynthesis?.cancel(); } catch (error) {}
+  if (resolve) resolve();
+}
+
+function stopLiveVoiceSession() {
+  voiceSessionActive = false;
+  voiceTurnInFlight = false;
+  clearVoiceSilenceTimer();
+  clearVoiceRecognition();
+  stopVoiceSpeech();
+  voiceFinalParts = [];
+  voiceInterimText = "";
+  setVoiceMode("off");
+  if (captionsButton?.getAttribute("aria-pressed") !== "true" && captionPanel) captionPanel.hidden = true;
+}
+
+function appendFinalSpeech(existing, incoming) {
+  const left = String(existing || "").trim();
+  const right = String(incoming || "").trim();
+  if (!right) return left;
+  if (!left) return right;
+  const a = left.toLowerCase();
+  const b = right.toLowerCase();
+  if (a.endsWith(b)) return left;
+  if (b.startsWith(a)) return right;
+  return left + " " + right;
+}
+
+function currentVoiceTranscript() {
+  const finalText = voiceFinalParts.join(" ").replace(/\s+/g, " ").trim();
+  const interim = voiceInterimText.replace(/\s+/g, " ").trim();
+  if (!finalText) return interim;
+  if (!interim) return finalText;
+  return appendFinalSpeech(finalText, interim);
+}
+
+function scheduleVoiceTurn(recognition, delay) {
+  clearVoiceSilenceTimer();
+  voiceSilenceTimer = window.setTimeout(() => {
+    if (voiceRecognition !== recognition) return;
+    try { recognition.stop(); } catch (error) {
+      if (voiceRecognition === recognition) finishVoiceRecognition(recognition);
+    }
+  }, delay);
+}
+
+function startVoiceRecognition() {
+  if (!voiceSessionActive || voiceRecognition || voiceTurnInFlight) return;
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    showNotice("Speech recognition is not supported in this browser. Try Chrome on Android or another supported browser.");
+    stopLiveVoiceSession();
+    return;
+  }
+
+  const recognition = new Recognition();
+  voiceRecognition = recognition;
+  voiceFinalParts = [];
+  voiceInterimText = "";
+  recognition.lang = navigator.language || "en-US";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
+
+  recognition.onstart = () => {
+    if (voiceRecognition !== recognition || !voiceSessionActive) return;
+    setVoiceMode("listening");
+    showNotice("Listening. Pause briefly when you finish speaking.");
+    setVoiceCaption("Listening…");
+  };
+
+  recognition.onresult = event => {
+    if (voiceRecognition !== recognition || !voiceSessionActive) return;
+    let receivedFinal = false;
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      const transcript = result?.[0]?.transcript?.trim();
+      if (!transcript) continue;
+      if (result.isFinal) {
+        voiceFinalParts.push(transcript);
+        voiceInterimText = "";
+        receivedFinal = true;
+      } else {
+        voiceInterimText = transcript;
+      }
+    }
+    const transcript = currentVoiceTranscript();
+    if (transcript) setVoiceCaption("You: " + transcript);
+    scheduleVoiceTurn(recognition, receivedFinal ? 850 : 1450);
+  };
+
+  recognition.onerror = event => {
+    if (voiceRecognition !== recognition || !voiceSessionActive) return;
+    if (event.error === "no-speech" || event.error === "aborted") return;
+    const messages = {
+      "not-allowed": "Microphone permission was denied. Allow microphone access in your browser settings.",
+      "service-not-allowed": "Your browser blocked its speech-recognition service.",
+      "audio-capture": "No microphone was detected on this device.",
+      "network": "The browser speech-recognition service could not connect.",
+      "language-not-supported": "The selected speech language is not available in this browser."
+    };
+    showNotice(messages[event.error] || "Speech recognition stopped. Please try again.");
+    stopLiveVoiceSession();
+  };
+
+  recognition.onend = () => finishVoiceRecognition(recognition);
+
+  try {
+    recognition.start();
+  } catch (error) {
+    voiceRecognition = null;
+    showNotice(error?.name === "NotAllowedError"
+      ? "Microphone permission was denied."
+      : "The microphone could not start. Please try again.");
+    stopLiveVoiceSession();
+  }
+}
+
+function finishVoiceRecognition(recognition) {
+  if (voiceRecognition !== recognition) return;
+  voiceRecognition = null;
+  clearVoiceSilenceTimer();
+  if (!voiceSessionActive) return;
+  const transcript = currentVoiceTranscript();
+  voiceFinalParts = [];
+  voiceInterimText = "";
+  if (!transcript) {
+    window.setTimeout(() => startVoiceRecognition(), 260);
+    return;
+  }
+  handleLiveVoiceTurn(transcript);
+}
+
+function speakLiveResponse(text) {
+  const cleanText = String(text || "").trim();
+  if (!cleanText || voiceSpeakerMuted || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    return Promise.resolve();
+  }
+
+  return new Promise(resolve => {
+    const token = ++voiceUtteranceToken;
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = navigator.language || "en-US";
+    utterance.rate = 1;
+    utterance.pitch = 1.02;
+    utterance.volume = 1;
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    const languagePrefix = utterance.lang.toLowerCase().split("-")[0];
+    const preferred = voices.find(voice => voice.lang?.toLowerCase() === utterance.lang.toLowerCase())
+      || voices.find(voice => voice.lang?.toLowerCase().startsWith(languagePrefix))
+      || voices.find(voice => voice.default);
+    if (preferred) utterance.voice = preferred;
+
+    voiceUtterance = utterance;
+    voiceUtteranceResolve = resolve;
+    const finish = () => {
+      if (token !== voiceUtteranceToken) return;
+      voiceUtterance = null;
+      voiceUtteranceResolve = null;
+      resolve();
+    };
+    utterance.onstart = () => {
+      if (token === voiceUtteranceToken && voiceSessionActive) setVoiceMode("speaking");
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      finish();
+    }
+  });
+}
+
+async function handleLiveVoiceTurn(transcript) {
+  if (!voiceSessionActive || voiceTurnInFlight) return;
+  voiceTurnInFlight = true;
+  setVoiceMode("thinking");
+  setVoiceCaption("You: " + transcript + "\n\nGozie AI is thinking…");
+
+  try {
+    const bridge = window.GozieLiveVoiceBridge;
+    if (!bridge?.canUse?.()) throw new Error("Sign in with your verified Gozie AI account before starting a live conversation.");
+    const answer = await bridge.ask(transcript);
+    if (!voiceSessionActive) return;
+    const response = String(answer || "").trim() || "I wasn't able to prepare a spoken reply. Please try again.";
+    setVoiceCaption("You: " + transcript + "\n\nGozie AI: " + response);
+    if (!voiceSpeakerMuted) {
+      await speakLiveResponse(response);
+    }
+  } catch (error) {
+    if (voiceSessionActive) {
+      showNotice(error?.message || "Gozie AI could not complete that voice turn.");
+      setVoiceCaption("Gozie AI: " + (error?.message || "Please try again."));
+    }
+  } finally {
+    voiceTurnInFlight = false;
+  }
+
+  if (voiceSessionActive) {
+    setVoiceMode("listening");
+    window.setTimeout(() => startVoiceRecognition(), 260);
+  }
+}
+
+function toggleLiveVoiceSession() {
+  if (voiceMode === "speaking") {
+    // A tap on the microphone interrupts the spoken reply and returns to listening.
+    stopVoiceSpeech();
+    setVoiceMode("listening");
+    window.setTimeout(() => startVoiceRecognition(), 180);
+    return;
+  }
+  if (voiceSessionActive) {
+    stopLiveVoiceSession();
+    showNotice("Live conversation ended.");
+    return;
+  }
+
+  const bridge = window.GozieLiveVoiceBridge;
+  if (!bridge?.canUse?.()) {
+    showNotice("Sign in with your verified Gozie AI account before starting a live conversation.");
+    return;
+  }
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+    showNotice("This browser does not support live speech recognition. Try Chrome on Android.");
+    return;
+  }
+  voiceSessionActive = true;
+  voiceTurnInFlight = false;
+  setVoiceMode("listening");
+  startVoiceRecognition();
+}
+
+function toggleLiveSpeaker() {
+  voiceSpeakerMuted = !voiceSpeakerMuted;
+  speakerButton?.classList.toggle("accent-active", voiceSpeakerMuted);
+  speakerButton?.setAttribute("aria-pressed", String(voiceSpeakerMuted));
+  speakerButton?.setAttribute("aria-label", voiceSpeakerMuted ? "Unmute Gozie's voice" : "Mute Gozie's voice");
+  speakerButton.title = voiceSpeakerMuted ? "Unmute Gozie's voice" : "Mute Gozie's voice";
+  if (voiceSpeakerMuted && voiceMode === "speaking") stopVoiceSpeech();
+  showNotice(voiceSpeakerMuted ? "Gozie's voice is muted. Captions can still be displayed." : "Gozie's voice is on.");
 }
 
 function updateMotionControls() {
@@ -373,17 +677,7 @@ async function openCharacter(fromHistory = false) {
   if (fromHistory) {
     liveHistoryEntry = true;
   } else {
-    try {
-      history.pushState({
-        ...(history.state || {}),
-        __gozieAIInternal: true,
-        gozieRoute: "chat",
-        goziePanel: "live-character"
-      }, "", location.href);
-      liveHistoryEntry = true;
-    } catch (error) {
-      console.warn("Gozie Live Chat could not add a Back-button entry:", error);
-    }
+    liveHistoryEntry = window.GozieNavigation?.push("chat", "live-character") === true;
   }
   setOverlayState(true);
   try {
@@ -400,11 +694,7 @@ function closeCharacter(fromPopState = false) {
   const shouldReturnInHistory = liveHistoryEntry && !fromPopState;
   liveHistoryEntry = false;
   setOverlayState(false);
-  if (shouldReturnInHistory) {
-    try { history.back(); } catch (error) {
-      console.warn("Gozie Live Chat could not return to the previous app screen:", error);
-    }
-  }
+  if (shouldReturnInHistory) window.GozieNavigation?.back();
 }
 
 watchAppearanceChanges();
@@ -425,12 +715,11 @@ window.addEventListener("gozie:live-character-state", event => {
   else if (state) setCharacterMotion(state);
 });
 
-window.addEventListener("popstate", event => {
-  if (event.state?.goziePanel === "live-character") {
-    if (!opened) openCharacter(true);
-    return;
-  }
+window.addEventListener("gozie:navigation-back", () => {
   if (opened) closeCharacter(true);
+});
+window.addEventListener("gozie:navigation-forward-live", () => {
+  if (!opened) openCharacter(true);
 });
 
 openButton?.addEventListener("click", openCharacter);
@@ -488,8 +777,8 @@ captionsButton?.addEventListener("click", () => {
   settingsButton?.setAttribute("aria-expanded", "false");
 });
 
-micButton?.addEventListener("click", () => showNotice("Microphone connection will be added in Task 5."));
-speakerButton?.addEventListener("click", () => showNotice("Live voice and speaker controls will be added in Task 5."));
+micButton?.addEventListener("click", toggleLiveVoiceSession);
+speakerButton?.addEventListener("click", toggleLiveSpeaker);
 
 document.addEventListener("keydown", event => {
   if (opened && event.key === "Escape") closeCharacter();
