@@ -52,6 +52,16 @@ let voiceAudioObjectUrl = null;
 let voiceSpeechEnergy = 0;
 let fallbackSpeechStartedAt = 0;
 let fallbackSpeechActive = false;
+let pendingLiveAttachments = [];
+let liveAttachmentKind = "files";
+
+const LIVE_ATTACHMENT_LIMITS = { count: 4, singleBytes: 10 * 1024 * 1024, totalBytes: 20 * 1024 * 1024 };
+const LIVE_ATTACHMENT_TYPES = {
+  photos: ["jpg","jpeg","png","webp","gif"],
+  videos: ["mp4","webm","mov","m4v"],
+  files: ["pdf","docx","xlsx","xlsm","xlsb","xls","csv","txt","md","html","htm","xml"],
+  audio: ["mp3","wav","m4a","aac","ogg","webm","flac"]
+};
 
 const VOICE_STORAGE_KEY = "gozie_live_voice_v1";
 const GOZIE_AI_VOICES = [
@@ -144,6 +154,10 @@ function setOverlayState(isOpen) {
     settingsPanel.hidden = true;
     settingsButton?.setAttribute("aria-expanded", "false");
     captionPanel.hidden = true;
+    clearLiveAttachments();
+    const liveAttachMenu = byId("liveCharacterAttachmentMenu");
+    if (liveAttachMenu) liveAttachMenu.hidden = true;
+    byId("liveCharacterAttach")?.setAttribute("aria-expanded", "false");
     captionsButton.setAttribute("aria-pressed", "false");
     captionsButton.setAttribute("aria-label", "Show captions");
     captionsButton.title = "Show captions";
@@ -243,6 +257,114 @@ function setVoiceCaption(text) {
     captionPanel.textContent = text;
   }
   if (captionsButton?.getAttribute("aria-pressed") === "true") captionPanel.hidden = false;
+}
+
+
+function liveFileExtension(file) {
+  const name = String(file?.name || "");
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+function liveReadableFileSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + " KB";
+  return (bytes / 1024 / 1024).toFixed(1) + " MB";
+}
+
+function renderLiveAttachmentTray() {
+  const tray = byId("liveCharacterAttachmentTray");
+  if (!tray) return;
+  tray.replaceChildren();
+  tray.hidden = pendingLiveAttachments.length === 0;
+  pendingLiveAttachments.forEach((file, index) => {
+    const chip = document.createElement("div");
+    chip.className = "live-attachment-chip";
+    const name = document.createElement("span");
+    name.className = "live-attachment-name";
+    name.textContent = file.name;
+    name.title = file.name;
+    const size = document.createElement("small");
+    size.textContent = liveReadableFileSize(file.size);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "live-attachment-remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Remove " + file.name);
+    remove.addEventListener("click", () => {
+      const [removed] = pendingLiveAttachments.splice(index, 1);
+      if (removed?.__goziePreviewUrl) URL.revokeObjectURL(removed.__goziePreviewUrl);
+      renderLiveAttachmentTray();
+    });
+    chip.append(name, size, remove);
+    tray.append(chip);
+  });
+}
+
+function addLiveAttachments(fileList, kind) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  let added = 0;
+  for (const file of files) {
+    if (pendingLiveAttachments.length >= LIVE_ATTACHMENT_LIMITS.count) {
+      showNotice("You can attach up to 4 files in one Live Chat message.");
+      break;
+    }
+    const extension = liveFileExtension(file);
+    if (!LIVE_ATTACHMENT_TYPES[kind]?.includes(extension)) {
+      showNotice("That file type is not supported in this attachment option.");
+      continue;
+    }
+    if (!file.size || file.size > LIVE_ATTACHMENT_LIMITS.singleBytes) {
+      showNotice("Each attachment must be smaller than 10 MB.");
+      continue;
+    }
+    const total = pendingLiveAttachments.reduce((sum, item) => sum + item.size, 0) + file.size;
+    if (total > LIVE_ATTACHMENT_LIMITS.totalBytes) {
+      showNotice("All attachments together must be 20 MB or smaller.");
+      break;
+    }
+    if (kind === "photos" || kind === "videos") {
+      try { file.__goziePreviewUrl = URL.createObjectURL(file); } catch (error) {}
+    }
+    pendingLiveAttachments.push(file);
+    added++;
+  }
+  renderLiveAttachmentTray();
+  if (added) showNotice(added === 1 ? "Attachment added. It will be sent with your next message." : "Attachments added. They will be sent with your next message.");
+}
+
+function clearLiveAttachments() {
+  pendingLiveAttachments.forEach(file => {
+    if (file?.__goziePreviewUrl) URL.revokeObjectURL(file.__goziePreviewUrl);
+  });
+  pendingLiveAttachments = [];
+  renderLiveAttachmentTray();
+}
+
+function openLiveAttachmentPicker(kind) {
+  const menu = byId("liveCharacterAttachmentMenu");
+  const picker = byId("liveCharacterAttachmentInput");
+  if (!picker) return;
+  liveAttachmentKind = kind;
+  if (menu) menu.hidden = true;
+  const accept = {
+    photos: "image/jpeg,image/png,image/webp,image/gif",
+    files: ".pdf,.docx,.xlsx,.xlsm,.xlsb,.xls,.csv,.txt,.md,.html,.htm,.xml",
+    audio: "audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm,.flac",
+    videos: "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v"
+  };
+  picker.accept = accept[kind] || "";
+  picker.click();
+}
+
+function toggleLiveAttachmentMenu() {
+  const menu = byId("liveCharacterAttachmentMenu");
+  const button = byId("liveCharacterAttach");
+  if (!menu || !button) return;
+  menu.hidden = !menu.hidden;
+  button.classList.toggle("accent-active", !menu.hidden);
+  button.setAttribute("aria-expanded", String(!menu.hidden));
 }
 
 function setVoiceMode(nextMode) {
@@ -376,36 +498,54 @@ function captionWordsAtProgress(text, progress) {
 
 function setProgressiveVoiceCaption(transcript, assistantText) {
   if (!captionPanel) return;
-  captionPanel.replaceChildren();
-
+  const previousScrollTop = captionPanel.scrollTop;
+  const wasNearBottom = captionPanel.scrollHeight - captionPanel.clientHeight - previousScrollTop < 36;
   const userText = String(transcript || "").trim();
-  if (userText) {
-    const userLine = document.createElement("div");
+
+  let userLine = captionPanel.querySelector(".live-character-caption-user");
+  if (userText && !userLine) {
+    userLine = document.createElement("div");
     userLine.className = "live-character-caption-line live-character-caption-user";
     const userLabel = document.createElement("span");
     userLabel.className = "live-character-caption-label";
     userLabel.textContent = "YOU";
     const userContent = document.createElement("span");
     userContent.className = "live-character-caption-user-text";
-    userContent.textContent = userText;
     userLine.append(userLabel, userContent);
-    captionPanel.append(userLine);
+    captionPanel.prepend(userLine);
+  }
+  if (userLine) {
+    const userContent = userLine.querySelector(".live-character-caption-user-text");
+    if (userContent) userContent.textContent = userText;
+    userLine.hidden = !userText;
   }
 
-  const assistantLine = document.createElement("div");
-  assistantLine.className = "live-character-caption-line live-character-caption-assistant";
-  const assistantLabel = document.createElement("span");
-  assistantLabel.className = "live-character-caption-label";
-  assistantLabel.textContent = "GOZIE AI";
-  const assistantContent = document.createElement("span");
-  assistantContent.className = "live-character-caption-text";
-  assistantContent.textContent = String(assistantText || "");
-  assistantLine.append(assistantLabel, assistantContent);
-  captionPanel.append(assistantLine);
+  let assistantLine = captionPanel.querySelector(".live-character-caption-assistant");
+  if (!assistantLine) {
+    assistantLine = document.createElement("div");
+    assistantLine.className = "live-character-caption-line live-character-caption-assistant";
+    const assistantLabel = document.createElement("span");
+    assistantLabel.className = "live-character-caption-label";
+    assistantLabel.textContent = "GOZIE AI";
+    const assistantContent = document.createElement("span");
+    assistantContent.className = "live-character-caption-text";
+    assistantLine.append(assistantLabel, assistantContent);
+    captionPanel.append(assistantLine);
+  }
+  const assistantContent = assistantLine.querySelector(".live-character-caption-text");
+  if (assistantContent) assistantContent.textContent = String(assistantText || "");
 
   captionPanel.setAttribute("aria-live", "polite");
   captionPanel.setAttribute("aria-atomic", "false");
   if (captionsButton?.getAttribute("aria-pressed") === "true") captionPanel.hidden = false;
+
+  // Follow new words only while the reader is at the bottom. When they scroll
+  // upward to review earlier lines, incoming speech must not pull them back down.
+  requestAnimationFrame(() => {
+    captionPanel.scrollTop = wasNearBottom
+      ? captionPanel.scrollHeight
+      : Math.min(previousScrollTop, captionPanel.scrollHeight);
+  });
 }
 
 function playVoiceAudioBlob(blob, onProgress = null) {
@@ -745,7 +885,9 @@ async function handleLiveVoiceTurn(transcript, { typed = false } = {}) {
   try {
     const bridge = window.GozieLiveVoiceBridge;
     if (!bridge?.canUse?.()) throw new Error("Sign in with your verified Gozie AI account before starting a live conversation.");
-    const answer = await bridge.ask(transcript);
+    const turnAttachments = pendingLiveAttachments.slice();
+    const answer = await bridge.ask(transcript, turnAttachments);
+    if (turnAttachments.length) clearLiveAttachments();
     if (!voiceSessionActive) return;
     const response = String(answer || "").trim() || "I wasn't able to prepare a spoken reply. Please try again.";
     await speakLiveResponse(response, transcript);
@@ -769,7 +911,7 @@ async function handleLiveVoiceTurn(transcript, { typed = false } = {}) {
 function sendTypedLiveMessage() {
   const field = byId("liveCharacterTextInput");
   const text = String(field?.value || "").trim();
-  if (!text || voiceTurnInFlight) return;
+  if ((!text && !pendingLiveAttachments.length) || voiceTurnInFlight) return;
   const bridge = window.GozieLiveVoiceBridge;
   if (!bridge?.canUse?.()) {
     showNotice("Sign in with your verified Gozie AI account before sending a live message.");
@@ -1174,6 +1316,26 @@ textForm?.addEventListener("submit", event => {
 });
 
 speakerButton?.addEventListener("click", toggleLiveSpeaker);
+
+const liveAttachButton = byId("liveCharacterAttach");
+const liveAttachMenu = byId("liveCharacterAttachmentMenu");
+const liveAttachInput = byId("liveCharacterAttachmentInput");
+liveAttachButton?.addEventListener("click", toggleLiveAttachmentMenu);
+liveAttachMenu?.querySelectorAll("[data-live-attachment-kind]").forEach(button => {
+  button.addEventListener("click", () => openLiveAttachmentPicker(button.dataset.liveAttachmentKind));
+});
+liveAttachInput?.addEventListener("change", event => {
+  addLiveAttachments(event.target.files, liveAttachmentKind);
+  event.target.value = "";
+});
+document.addEventListener("pointerdown", event => {
+  if (!liveAttachMenu || liveAttachMenu.hidden) return;
+  if (!liveAttachMenu.contains(event.target) && !liveAttachButton?.contains(event.target)) {
+    liveAttachMenu.hidden = true;
+    liveAttachButton?.classList.remove("accent-active");
+    liveAttachButton?.setAttribute("aria-expanded", "false");
+  }
+});
 
 document.addEventListener("keydown", event => {
   if (!opened || event.key !== "Escape") return;
