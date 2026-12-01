@@ -339,7 +339,7 @@ function openLiveAttachmentPicker(kind) {
   const menu = byId("liveCharacterAttachmentMenu");
   const picker = byId("liveCharacterAttachmentInput");
   if (!picker) return;
-  liveAttachmentKind = kind;
+  liveAttachmentKind = kind === "camera" ? "photos" : kind;
   if (menu) menu.hidden = true;
   byId("liveCharacterAttach")?.classList.remove("accent-active");
   byId("liveCharacterAttach")?.setAttribute("aria-expanded", "false");
@@ -349,7 +349,13 @@ function openLiveAttachmentPicker(kind) {
     audio: "audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm,.flac",
     videos: "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v"
   };
-  picker.accept = accept[kind] || "";
+  if (kind === "camera") {
+    picker.accept = "image/*";
+    picker.setAttribute("capture", "environment");
+  } else {
+    picker.removeAttribute("capture");
+    picker.accept = accept[kind] || "";
+  }
   picker.click();
 }
 
