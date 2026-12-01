@@ -365,7 +365,7 @@ export default {
         attachmentContext = await extractUploadedFileContext(uploadedFiles, env);
       } catch (error) {
         const message = String(error?.message || error || "");
-        if (/\\b4006\\b|daily free allocation|used up your daily free|10,000 neurons/i.test(message)) {
+        if (/\b4006\b|daily free allocation|used up your daily free|10,000 neurons/i.test(message)) {
           return json({
             error: "Gozie AI has reached today's free AI usage limit. Please try again after the daily reset.",
             code: "AI_DAILY_LIMIT"
