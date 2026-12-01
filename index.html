@@ -2316,7 +2316,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   }
   async function resizeImageForEditing(file) {
     const bitmap=await createImageBitmap(file);
-    const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));
+    const scale=Math.min(1,500/Math.max(bitmap.width,bitmap.height));
     const canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(bitmap.width*scale)); canvas.height=Math.max(1,Math.round(bitmap.height*scale));
     const context=canvas.getContext('2d');
