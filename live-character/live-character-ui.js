@@ -331,8 +331,6 @@ function addLiveAttachments(fileList, kind) {
 }
 
 function clearLiveAttachments() {
-  pendingLiveAttachments.forEach(file => {
-  });
   pendingLiveAttachments = [];
   renderLiveAttachmentTray();
 }
@@ -343,6 +341,8 @@ function openLiveAttachmentPicker(kind) {
   if (!picker) return;
   liveAttachmentKind = kind;
   if (menu) menu.hidden = true;
+  byId("liveCharacterAttach")?.classList.remove("accent-active");
+  byId("liveCharacterAttach")?.setAttribute("aria-expanded", "false");
   const accept = {
     photos: "image/jpeg,image/png,image/webp,image/gif",
     files: ".pdf,.docx,.xlsx,.xlsm,.xlsb,.xls,.csv,.txt,.md,.html,.htm,.xml",
