@@ -1011,14 +1011,19 @@ window.addEventListener("gozie:navigation-forward-live", () => {
 openButton?.addEventListener("click", openCharacter);
 exitButton?.addEventListener("click", closeCharacter);
 
-function closeLiveSettingsPanel() {
-  if (window.GozieNavigation?.closePanel?.("live-character-settings", "live-character")) return;
+function closeLiveSettingsPanel(event) {
+  // The Settings Close button is a local panel action, not browser navigation.
+  // Never call history.back() here: a stale/restored history stack can close
+  // the entire Live Chat overlay instead of just dismissing this panel.
+  event?.preventDefault?.();
+  event?.stopPropagation?.();
+  if (!opened) return;
   applyLivePanel("live-character");
 }
 
-settingsButton?.addEventListener("click", () => {
+settingsButton?.addEventListener("click", event => {
   if (!settingsPanel.hidden) {
-    closeLiveSettingsPanel();
+    closeLiveSettingsPanel(event);
     return;
   }
   if (!window.GozieNavigation?.ensureLivePanel?.()) {
