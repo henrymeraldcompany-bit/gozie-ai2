@@ -497,6 +497,9 @@ function setProgressiveVoiceCaption(transcript, assistantText) {
   const wasNearBottom = captionPanel.scrollHeight - captionPanel.clientHeight - previousScrollTop < 36;
   const userText = String(transcript || "").trim();
 
+  let assistantLine = captionPanel.querySelector(".live-character-caption-assistant");
+  if (!assistantLine) captionPanel.replaceChildren();
+
   let userLine = captionPanel.querySelector(".live-character-caption-user");
   if (userText && !userLine) {
     userLine = document.createElement("div");
@@ -515,7 +518,7 @@ function setProgressiveVoiceCaption(transcript, assistantText) {
     userLine.hidden = !userText;
   }
 
-  let assistantLine = captionPanel.querySelector(".live-character-caption-assistant");
+  assistantLine = captionPanel.querySelector(".live-character-caption-assistant");
   if (!assistantLine) {
     assistantLine = document.createElement("div");
     assistantLine.className = "live-character-caption-line live-character-caption-assistant";
