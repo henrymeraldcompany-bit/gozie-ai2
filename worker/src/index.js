@@ -2,6 +2,7 @@ const DEFAULT_IDENTITY = { identity: { name: "Gozie AI", creator: "Henry Cee", d
 
 const MODEL_FALLBACK = "@cf/zai-org/glm-4.7-flash";
 const TTS_MODEL = "@cf/deepgram/aura-1";
+const IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 const TTS_SPEAKERS = new Set(["angus", "asteria", "arcas", "orion", "orpheus", "athena", "luna", "zeus", "perseus", "helios", "hera", "stella"]);
 const ALLOWED_ORIGIN = "https://henrymeraldcompany-bit.github.io";
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -210,6 +211,95 @@ async function searchWeb(query) {
   return results;
 }
 
+
+async function createImageGenerationResponse(request, env, pathname) {
+  let prompt = "";
+  let referenceImage = null;
+
+  try {
+    if (pathname.endsWith("/edits")) {
+      const contentType = request.headers.get("Content-Type") || "";
+      if (!contentType.toLowerCase().includes("multipart/form-data")) {
+        return json({ error: "Please upload a photo and describe the changes you want." }, 400);
+      }
+      const form = await request.formData();
+      prompt = String(form.get("prompt") || "").trim();
+      const candidate = form.get("image");
+      if (!candidate || typeof candidate.arrayBuffer !== "function" || typeof candidate.size !== "number") {
+        return json({ error: "The photo to edit was not received. Please select it again." }, 400);
+      }
+      if (!candidate.size || candidate.size > 10 * 1024 * 1024) {
+        return json({ error: "The photo must be smaller than 10 MB. Please choose a smaller image." }, 413);
+      }
+      const mime = String(candidate.type || "").toLowerCase();
+      if (mime && !["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+        return json({ error: "Please use a JPEG, PNG, or WebP photo for image editing." }, 415);
+      }
+      referenceImage = candidate;
+    } else {
+      const body = await request.json();
+      prompt = String(body?.prompt || "").trim();
+    }
+  } catch {
+    return json({ error: "The image request could not be read. Please try again." }, 400);
+  }
+
+  if (!prompt) return json({ error: "Describe the image you want Gozie AI to create or edit." }, 400);
+  if (prompt.length > 2048) return json({ error: "Your image description is too long. Please keep it under 2,048 characters." }, 413);
+
+  try {
+    const modelForm = new FormData();
+    modelForm.append("prompt", prompt);
+    modelForm.append("width", "1024");
+    modelForm.append("height", "768");
+
+    if (referenceImage) {
+      const imageBlob = new Blob(
+        [await referenceImage.arrayBuffer()],
+        { type: referenceImage.type || "image/jpeg" }
+      );
+      modelForm.append("input_image_0", imageBlob, referenceImage.name || "reference.jpg");
+    }
+
+    // FLUX.2 Klein 4B requires true multipart input, even for text-only generation.
+    // Serialising FormData through Response supplies the boundary Cloudflare needs.
+    const serialized = new Response(modelForm);
+    const modelResult = await env.AI.run(IMAGE_MODEL, {
+      multipart: {
+        body: serialized.body,
+        contentType: serialized.headers.get("content-type")
+      }
+    });
+    const image = modelResult?.image || modelResult?.result?.image || modelResult?.response?.image;
+    if (typeof image !== "string" || !image.length) {
+      throw new Error("The image model returned an empty image.");
+    }
+
+    return json({
+      created: Math.floor(Date.now() / 1000),
+      data: [{ b64_json: image, mime_type: "image/jpeg" }]
+    });
+  } catch (error) {
+    const detail = String(error?.message || error || "");
+    if (/\b4006\b|daily free allocation|used up your daily free|10,000 neurons|quota exceeded/i.test(detail)) {
+      return json({
+        error: "Gozie AI has reached today's free AI usage limit. Please try again after the daily reset.",
+        code: "AI_DAILY_LIMIT"
+      }, 503);
+    }
+    console.error(JSON.stringify({
+      event: "image_generation_failed",
+      model: IMAGE_MODEL,
+      editing: Boolean(referenceImage),
+      error: detail.slice(0, 240)
+    }));
+    return json({
+      error: "Gozie AI could not create the image right now. Please try again shortly.",
+      code: "IMAGE_GENERATION_FAILED"
+    }, 502);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const IDENTITY = { ...DEFAULT_IDENTITY, identity: { ...DEFAULT_IDENTITY.identity, name: env.GOZIE_NAME || DEFAULT_IDENTITY.identity.name, creator: env.GOZIE_CREATOR || DEFAULT_IDENTITY.identity.creator, developer: env.GOZIE_CREATOR || DEFAULT_IDENTITY.identity.developer, owner: env.GOZIE_OWNER || DEFAULT_IDENTITY.identity.owner } };
@@ -231,7 +321,7 @@ export default {
       return json({ name: IDENTITY.identity.name, creator: IDENTITY.identity.creator, owner: IDENTITY.identity.owner });
     }
 
-    if (url.pathname !== "/v1/chat/completions" && url.pathname !== "/v1/search" && url.pathname !== "/v1/audio/speech") {
+    if (url.pathname !== "/v1/chat/completions" && url.pathname !== "/v1/search" && url.pathname !== "/v1/audio/speech" && url.pathname !== "/v1/images/generations" && url.pathname !== "/v1/images/edits") {
       return json({ error: "Not found." }, 404);
     }
 
@@ -239,6 +329,11 @@ export default {
     try { user = await verifyFirebaseToken(request, env); }
     catch (error) { return json({ error: error.message || "Authentication failed." }, 401); }
     if (!allowedRequest(user.sub)) return json({ error: "Request limit reached. Please wait a minute." }, 429);
+
+    if (url.pathname === "/v1/images/generations" || url.pathname === "/v1/images/edits") {
+      if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+      return await createImageGenerationResponse(request, env, url.pathname);
+    }
 
     if (url.pathname === "/v1/audio/speech") {
       if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
