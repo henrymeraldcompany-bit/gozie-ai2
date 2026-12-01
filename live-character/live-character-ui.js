@@ -293,7 +293,6 @@ function renderLiveAttachmentTray() {
     remove.setAttribute("aria-label", "Remove " + file.name);
     remove.addEventListener("click", () => {
       const [removed] = pendingLiveAttachments.splice(index, 1);
-      if (removed?.__goziePreviewUrl) URL.revokeObjectURL(removed.__goziePreviewUrl);
       renderLiveAttachmentTray();
     });
     chip.append(name, size, remove);
@@ -324,9 +323,6 @@ function addLiveAttachments(fileList, kind) {
       showNotice("All attachments together must be 20 MB or smaller.");
       break;
     }
-    if (kind === "photos" || kind === "videos") {
-      try { file.__goziePreviewUrl = URL.createObjectURL(file); } catch (error) {}
-    }
     pendingLiveAttachments.push(file);
     added++;
   }
@@ -336,7 +332,6 @@ function addLiveAttachments(fileList, kind) {
 
 function clearLiveAttachments() {
   pendingLiveAttachments.forEach(file => {
-    if (file?.__goziePreviewUrl) URL.revokeObjectURL(file.__goziePreviewUrl);
   });
   pendingLiveAttachments = [];
   renderLiveAttachmentTray();
