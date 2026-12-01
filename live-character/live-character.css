@@ -51,19 +51,34 @@ body:not(.light) .live-character-control {
 .live-character-control.accent-active { color:var(--accent);border-color:color-mix(in srgb,var(--accent) 62%,transparent);background:var(--accent-soft); }
 .live-character-control:focus-visible { outline:3px solid var(--accent);outline-offset:3px; }
 .live-character-caption {
-  position:absolute;z-index:3;left:50%;bottom:calc(max(92px,env(safe-area-inset-bottom) + 78px));
+  position:absolute;z-index:3;left:50%;bottom:calc(max(140px,env(safe-area-inset-bottom) + 118px));
   transform:translateX(-50%);width:min(90vw,720px);max-height:34vh;overflow-y:auto;
+  display:flex;flex-direction:column;gap:7px;
   padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;
-  color:#252932;text-align:center;font-size:15px;line-height:1.55;
+  color:#eafaff;text-align:center;font-size:15px;line-height:1.5;font-weight:550;
   box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
-  white-space:pre-line;scrollbar-width:none;
-  text-shadow:0 1px 2px rgba(255,255,255,.78),0 2px 7px rgba(0,0,0,.18);
+  white-space:pre-line;scrollbar-width:none;pointer-events:none;
+  text-shadow:0 0 7px rgba(108,235,255,.38),0 0 17px rgba(176,123,255,.25);
 }
 .live-character-caption[hidden],.live-character-settings[hidden],.live-character-notice[hidden] { display:none!important; }
-body:not(.light) .live-character-caption {
-  color:#f2f4f8;background:transparent!important;border:0!important;box-shadow:none!important;
-  text-shadow:0 2px 8px rgba(0,0,0,.88);
+.live-character-caption-line { display:block;margin:0;overflow-wrap:anywhere; }
+.live-character-caption-user { color:rgba(211,224,245,.78);font-size:12px;line-height:1.4; }
+.live-character-caption-label {
+  display:block;margin-bottom:3px;color:#9cf5ff;font-size:9px;line-height:1.25;
+  font-weight:850;letter-spacing:1.8px;text-shadow:0 0 7px rgba(93,231,255,.68);
 }
+.live-character-caption-user .live-character-caption-label { color:rgba(182,204,226,.82);text-shadow:none; }
+.live-character-caption-user-text { color:rgba(225,235,248,.82); }
+.live-character-caption-text {
+  display:inline;background-image:linear-gradient(90deg,#79f5ff 0%,#b8a4ff 30%,#ffe6b0 57%,#87f6db 78%,#79f5ff 100%);
+  background-size:220% 100%;background-position:0 50%;background-color:transparent!important;
+  -webkit-background-clip:text;background-clip:text;color:transparent!important;
+  -webkit-text-fill-color:transparent;text-shadow:0 0 7px rgba(91,231,255,.42),0 0 16px rgba(189,132,255,.32);
+  animation:gozie-hologram-flow 5s linear infinite;
+}
+@keyframes gozie-hologram-flow { to { background-position:220% 50%; } }
+body:not(.light) .live-character-caption { color:#eafaff;background:transparent!important;border:0!important;box-shadow:none!important; }
+body:not(.light) .live-character-caption-user-text { color:rgba(225,235,248,.82); }
 .live-character-settings {
   position:absolute;z-index:6;top:calc(max(82px,env(safe-area-inset-top) + 66px));
   right:max(18px,env(safe-area-inset-right));width:min(285px,calc(100vw - 36px));
@@ -138,7 +153,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   .live-character-control { width:50px;height:50px;flex-basis:50px; }
   .live-character-control svg { width:21px;height:21px; }
   .live-character-controls-top,.live-character-controls-bottom { padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right)); }
-  .live-character-caption { font-size:12px;padding:0; }
+  .live-character-caption { bottom:calc(max(132px,env(safe-area-inset-bottom) + 110px));font-size:14px;padding:0!important; }
 }
 @media (prefers-reduced-motion:reduce) {
   .live-chat-btn,.live-character-control,.live-character-motion-btn { transition:none; }
@@ -176,4 +191,5 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
 @media(max-width:420px) {
   .live-character-text-toggle { bottom:calc(max(76px,env(safe-area-inset-bottom) + 62px)); }
   .live-character-text-entry { bottom:calc(max(116px,env(safe-area-inset-bottom) + 100px)); }
+  .live-character-overlay:has(.live-character-text-entry:not([hidden])) .live-character-caption { bottom:calc(max(186px,env(safe-area-inset-bottom) + 168px)); }
 }
