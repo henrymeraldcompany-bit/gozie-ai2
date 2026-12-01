@@ -679,6 +679,54 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   .app.sidebar-collapsed .mobile-menu { display:grid; }
 }
 
+
+
+.live-character-attachment-menu {
+  position:absolute;z-index:9;right:max(16px,env(safe-area-inset-right));
+  bottom:calc(max(82px,env(safe-area-inset-bottom) + 76px));
+  width:min(270px,calc(100vw - 32px));padding:8px;
+  border:1px solid color-mix(in srgb,var(--character-accent) 34%,rgba(170,190,210,.28));
+  border-radius:17px;background:rgba(17,25,38,.94);color:#eef8ff;
+  box-shadow:0 14px 38px rgba(0,0,0,.34);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+}
+.live-character-attachment-menu[hidden],.live-character-attachment-tray[hidden] { display:none!important; }
+.live-character-attachment-title { padding:7px 10px 8px;color:#9cf5ff;font-size:9px;font-weight:850;letter-spacing:1.6px; }
+.live-character-attachment-menu button {
+  display:flex;width:100%;align-items:center;gap:10px;padding:9px 10px;
+  border:0;border-radius:10px;background:transparent;color:#eff8ff;text-align:left;cursor:pointer;
+}
+.live-character-attachment-menu button:hover,.live-character-attachment-menu button:focus-visible { background:rgba(135,218,255,.12);outline:none; }
+.live-attachment-option-icon {
+  display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;
+  background:rgba(119,229,255,.12);color:#9cf5ff;font-size:19px;
+}
+.live-character-attachment-menu strong { display:block;font-size:12px;font-weight:750; }
+.live-character-attachment-menu small { display:block;margin-top:3px;color:#aabbd0;font-size:10px; }
+.live-character-attachment-tray {
+  position:absolute;z-index:6;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));
+  bottom:calc(max(166px,env(safe-area-inset-bottom) + 144px));
+  display:flex;gap:7px;overflow-x:auto;padding:3px 2px 7px;scrollbar-width:thin;
+  pointer-events:auto;overscroll-behavior-x:contain;
+}
+.live-attachment-chip {
+  display:flex;align-items:center;gap:7px;flex:0 0 auto;max-width:min(68vw,230px);
+  padding:7px 8px 7px 10px;border:1px solid rgba(128,220,255,.28);border-radius:12px;
+  background:rgba(13,24,39,.78);color:#ecfaff;backdrop-filter:blur(12px);
+}
+.live-attachment-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:155px;font-size:10px;font-weight:650; }
+.live-attachment-chip small { flex:none;color:#9db4c9;font-size:9px; }
+.live-attachment-remove {
+  width:22px;height:22px;flex:none;border:0;border-radius:50%;
+  background:rgba(150,218,255,.13);color:#b9efff;font-size:17px;line-height:1;cursor:pointer;
+}
+@media(max-width:420px) {
+  .live-character-controls-bottom { gap:8px; }
+  .live-character-control { width:48px;height:48px;flex-basis:48px; }
+  .live-character-control svg { width:20px;height:20px; }
+  .live-character-attachment-menu { right:max(12px,env(safe-area-inset-right)); }
+  .live-character-attachment-tray { bottom:calc(max(160px,env(safe-area-inset-bottom) + 138px)); }
+}
+
 </style>
 </head>
 <body>
@@ -928,6 +976,15 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     </form>
   </div>
   <button class="live-character-text-toggle" id="liveCharacterTextToggle" type="button" aria-expanded="false" aria-controls="liveCharacterTextEntry">Type instead</button>
+  <div class="live-character-attachment-tray" id="liveCharacterAttachmentTray" hidden aria-label="Live Chat attachments"></div>
+  <div class="live-character-attachment-menu" id="liveCharacterAttachmentMenu" hidden role="menu" aria-label="Add files to Live Chat">
+    <div class="live-character-attachment-title">ADD TO LIVE CHAT</div>
+    <button type="button" data-live-attachment-kind="photos" role="menuitem"><span class="live-attachment-option-icon">▧</span><span><strong>Photos</strong><small>JPG, PNG, WebP and GIF</small></span></button>
+    <button type="button" data-live-attachment-kind="files" role="menuitem"><span class="live-attachment-option-icon">▤</span><span><strong>Files</strong><small>PDF, Word, Excel and text</small></span></button>
+    <button type="button" data-live-attachment-kind="audio" role="menuitem"><span class="live-attachment-option-icon">♫</span><span><strong>Audio</strong><small>MP3, WAV, M4A and more</small></span></button>
+    <button type="button" data-live-attachment-kind="videos" role="menuitem"><span class="live-attachment-option-icon">▷</span><span><strong>Video</strong><small>MP4, WebM and MOV</small></span></button>
+  </div>
+  <input id="liveCharacterAttachmentInput" type="file" accept="" multiple hidden>
   <div class="live-character-controls-bottom">
     <button class="live-character-control" id="liveCharacterCaptions" type="button" aria-label="Show captions" aria-pressed="false" title="Captions">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-6l-3 3v-3H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5Z"/><path d="M7 10h4m-4 3h3m4-3h3m-3 3h2"/></svg>
@@ -937,6 +994,9 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     </button>
     <button class="live-character-control" id="liveCharacterSpeaker" type="button" aria-label="Speaker controls" title="Speaker">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11"/></svg>
+    </button>
+    <button class="live-character-control" id="liveCharacterAttach" type="button" aria-label="Add attachments" title="Add photos, files, audio or video" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/><path d="M4 4h16v16H4z" opacity=".35"/></svg>
     </button>
   </div>
 </div>
@@ -2339,7 +2399,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       if(restoreComposerFocus) $('prompt').focus();
     }
   }
-  async function sendMessage(text,editIndex=null,attachments=[]) {
+  async function sendMessage(text,editIndex=null,attachments=[],fromLiveChat=false) {
     const restoreComposerFocus = !document.body.classList.contains('live-character-active');
     if(busy) return null; const promptText=String(text||'').trim();
     if(!promptText && !attachments.length) return null;
@@ -2377,7 +2437,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     if(editIndex===null) {
       if(!currentChat()) { const chat={id:makeId(),title:'New chat',messages:[],updated:Date.now()}; chats.unshift(chat); currentId=chat.id; }
       addMessage('user',messageContent,attachmentMetadata);
-      if(attachments.length) clearPendingAttachments();
+      if(attachments.length && !fromLiveChat) clearPendingAttachments();
     } else {
       const chat=currentChat(); const original=chat?.messages[editIndex];
       if(!chat || !original || original.role!=='user') return null;
@@ -2417,12 +2477,13 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     }
   }
 
-  async function askGozieFromLiveVoice(text) {
+  async function askGozieFromLiveVoice(text,attachments=[]) {
     const promptText=String(text||'').trim();
-    if(!promptText) throw new Error('I did not catch that. Please try speaking again.');
+    const files=Array.isArray(attachments)?attachments:[];
+    if(!promptText && !files.length) throw new Error('I did not catch that. Please try speaking again.');
     if(!currentUser || !currentUser.emailVerified) throw new Error('Sign in with your verified Gozie AI account before starting a live conversation.');
     if(busy) throw new Error('Gozie AI is finishing another response. Please try again in a moment.');
-    const result=await sendMessage(promptText);
+    const result=await sendMessage(promptText,null,files,true);
     if(typeof result==='string' && result.trim()) return result.trim();
     return 'I have added your request to our conversation. What would you like to ask next?';
   }
