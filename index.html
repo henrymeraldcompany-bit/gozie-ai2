@@ -607,12 +607,12 @@ body:not(.light) .live-character-control {
 .live-character-control:focus-visible { outline:3px solid var(--accent);outline-offset:3px; }
 .live-character-caption {
   position:absolute;z-index:3;left:50%;bottom:calc(max(140px,env(safe-area-inset-bottom) + 118px));
-  transform:translateX(-50%);width:min(90vw,720px);max-height:34vh;overflow-y:auto;
+  transform:translateX(-50%);width:min(90vw,720px);max-height:min(42dvh,420px);overflow-y:auto;
   display:flex;flex-direction:column;gap:7px;
   padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;
   color:#eafaff;text-align:center;font-size:15px;line-height:1.5;font-weight:550;
   box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
-  white-space:pre-line;scrollbar-width:none;pointer-events:none;
+  white-space:pre-line;scrollbar-width:thin;pointer-events:auto;touch-action:pan-y;overscroll-behavior:contain;
   text-shadow:0 0 7px rgba(108,235,255,.38),0 0 17px rgba(176,123,255,.25);
 }
 .live-character-caption[hidden],.live-character-settings[hidden],.live-character-notice[hidden] { display:none!important; }
