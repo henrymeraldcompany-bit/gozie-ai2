@@ -240,3 +240,36 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   .live-character-attachment-menu { right:max(12px,env(safe-area-inset-right)); }
   .live-character-attachment-tray { bottom:calc(max(160px,env(safe-area-inset-bottom) + 138px)); }
 }
+
+.live-character-image-viewer {
+  position:absolute;inset:0;z-index:12;display:grid;place-items:center;
+  padding:max(76px,env(safe-area-inset-top) + 64px) max(16px,env(safe-area-inset-right)) max(100px,env(safe-area-inset-bottom) + 86px) max(16px,env(safe-area-inset-left));
+  background:rgba(5,10,18,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+}
+.live-character-image-viewer[hidden] { display:none!important; }
+.live-character-image-frame {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  width:100%;height:100%;min-width:0;min-height:0;margin:0;
+}
+.live-character-image-frame img {
+  display:block;width:auto;height:auto;max-width:min(100%,1100px);max-height:min(76dvh,820px);
+  object-fit:contain;border:1px solid rgba(195,225,255,.22);border-radius:18px;
+  background:rgba(14,20,30,.55);box-shadow:0 18px 70px rgba(0,0,0,.48);
+}
+.live-character-image-frame figcaption {
+  width:min(100%,720px);max-height:56px;overflow:auto;color:#eaf5ff;text-align:center;
+  font-size:12px;line-height:1.45;text-shadow:0 1px 8px rgba(0,0,0,.8);
+}
+.live-character-image-close {
+  position:absolute;z-index:2;top:max(16px,env(safe-area-inset-top) + 10px);
+  right:max(16px,env(safe-area-inset-right));display:grid;place-items:center;
+  width:48px;height:48px;border:1px solid rgba(225,235,248,.28);border-radius:50%;
+  background:rgba(24,32,44,.9);color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.34);
+  cursor:pointer;touch-action:manipulation;
+}
+.live-character-image-close svg { width:22px;height:22px; }
+.live-character-image-close:focus-visible { outline:3px solid #9cf5ff;outline-offset:3px; }
+@media(max-width:480px) {
+  .live-character-image-viewer { padding-left:12px;padding-right:12px; }
+  .live-character-image-frame img { max-width:100%;max-height:min(72dvh,680px);border-radius:14px; }
+}
