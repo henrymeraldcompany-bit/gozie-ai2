@@ -997,8 +997,17 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11"/></svg>
     </button>
     <button class="live-character-control" id="liveCharacterAttach" type="button" aria-label="Add attachments" title="Add photos, files, audio or video" aria-expanded="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/><path d="M4 4h16v16H4z" opacity=".35"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
+  </div>
+  <div class="live-character-image-viewer" id="liveCharacterImageViewer" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Generated image preview">
+    <button class="live-character-image-close" id="liveCharacterImageClose" type="button" aria-label="Close generated image" title="Close image">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+    <figure class="live-character-image-frame">
+      <img id="liveCharacterGeneratedImage" alt="" decoding="async">
+      <figcaption id="liveCharacterImageCaption"></figcaption>
+    </figure>
   </div>
 </div>
 <script type="module" src="./live-character/live-character-ui.js"></script>
@@ -2478,12 +2487,55 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     }
   }
 
+  async function generateImageForLiveChat(promptText,attachments=[]) {
+    const photos=attachments.filter(file=>String(file?.type||'').startsWith('image/'));
+    if(attachments.some(file=>!String(file?.type||'').startsWith('image/')) || photos.length>1) {
+      throw new Error('Live Chat image editing accepts one photo at a time. Remove other attachments first.');
+    }
+    if(!currentUser || !currentUser.emailVerified) throw new Error('Sign in with your verified Gozie AI account to create images.');
+    if(busy) throw new Error('Gozie AI is finishing another request. Please try again in a moment.');
+    busy=true;
+    setSending(true);
+    try {
+      const token=await getGozieAuthToken();
+      let response;
+      if(photos.length) {
+        const image=await resizeImageForEditing(photos[0]);
+        const form=new FormData();
+        form.append('prompt',promptText);
+        form.append('image',image,'reference.jpg');
+        response=await fetch(normalizeApiBase(readModelSettings().endpoint)+'/images/edits',{
+          method:'POST',headers:{Authorization:'Bearer '+token},body:form,
+          signal:AbortSignal.timeout?AbortSignal.timeout(240000):undefined
+        });
+      } else {
+        response=await fetch(normalizeApiBase(readModelSettings().endpoint)+'/images/generations',{
+          method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+          body:JSON.stringify({prompt:promptText}),
+          signal:AbortSignal.timeout?AbortSignal.timeout(240000):undefined
+        });
+      }
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(data.error||'Gozie AI could not create the image. Please try again.');
+      const encoded=data?.data?.[0]?.b64_json;
+      if(typeof encoded!=='string'||!encoded) throw new Error('The image service did not return an image. Please try again.');
+      const mime=data.data[0].mime_type||'image/jpeg';
+      return {type:'gozie-live-image',dataUrl:'data:'+mime+';base64,'+encoded,caption:promptText};
+    } catch(error) {
+      console.error('Gozie AI Live Chat image request failed:',error);
+      throw error;
+    } finally { busy=false; setSending(false); }
+  }
+
   async function askGozieFromLiveVoice(text,attachments=[]) {
     const promptText=String(text||'').trim();
     const files=Array.isArray(attachments)?attachments:[];
     if(!promptText && !files.length) throw new Error('I did not catch that. Please try speaking again.');
     if(!currentUser || !currentUser.emailVerified) throw new Error('Sign in with your verified Gozie AI account before starting a live conversation.');
     if(busy) throw new Error('Gozie AI is finishing another response. Please try again in a moment.');
+    if(isImageGenerationRequest(promptText,files)) {
+      return await generateImageForLiveChat(promptText,files);
+    }
     const result=await sendMessage(promptText,null,files,true);
     if(typeof result==='string' && result.trim()) return result.trim();
     return 'I have added your request to our conversation. What would you like to ask next?';
