@@ -87,6 +87,9 @@ button:disabled { opacity:.55; cursor:not-allowed; }
 .sidebar-action:hover { background:var(--panel-2); color:var(--text); }
 .sidebar-action svg { width:18px; height:18px; }
 .sidebar-action .tail { margin-left:auto; color:var(--subtle); }
+.sidebar-action.refreshing svg { animation:gozie-refresh-spin .8s linear infinite; }
+@keyframes gozie-refresh-spin { to { transform:rotate(360deg); } }
+
 .workspace { min-width:0; flex:1; display:flex; flex-direction:column; position:relative; }
 .topbar { min-height:61px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 18px; border-bottom:1px solid var(--border); background:rgba(32,34,36,.92); z-index:5; }
 .topbar-left, .topbar-right { display:flex; align-items:center; gap:9px; min-width:0; }
@@ -745,6 +748,10 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
     <div class="history-list" id="history"></div>
     <div class="sidebar-bottom">
       <div class="storage-note"><span class="online-dot"></span><span>Stored on this device</span></div>
+      <button class="sidebar-action" id="refreshApp" type="button" title="Refresh Gozie AI" aria-label="Refresh Gozie AI">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.9-3.5L20 12M4 12l2.5 6.5A7 7 0 0 0 18.4 15"/></svg>
+        <span id="refreshAppLabel">Refresh</span>
+      </button>
       <button class="sidebar-action" id="openSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-3l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.5-2.6 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.5-2.6 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h3l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.5 2.6-1.4 1.1a8 8 0 0 1 0 2Z"/></svg><span>Settings</span><span class="tail">›</span></button>
       <button class="sidebar-action" id="signIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>Sign in</span></button>
       <button class="sidebar-action" id="aboutButton"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span>About Gozie AI</span><span class="tail">···</span></button>
@@ -2857,6 +2864,60 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
   $('closeSidebar').addEventListener('click',closeSidebarFromButton);
   $('drawerScrim').addEventListener('click',closeSidebar);
   $('newChat').addEventListener('click',newChat);
+
+  $('refreshApp').addEventListener('click',async()=>{
+    const button=$('refreshApp');
+    if(button.disabled) return;
+    button.disabled=true;
+    button.classList.add('refreshing');
+    $('refreshAppLabel').textContent='Refreshing…';
+    try {
+      if('serviceWorker' in navigator) {
+        const registration=await navigator.serviceWorker.getRegistration();
+        if(registration) {
+          await registration.update().catch(()=>{});
+          let worker=registration.waiting || registration.installing;
+          if(worker) {
+            await new Promise(resolve=>{
+              let completed=false;
+              const finish=()=>{
+                if(completed) return;
+                completed=true;
+                clearTimeout(timeout);
+                resolve();
+              };
+              const timeout=setTimeout(finish,4000);
+              const onStateChange=()=>{
+                if(worker.state==='installed' && navigator.serviceWorker.controller) {
+                  worker.postMessage({type:'GOZIE_SKIP_WAITING'});
+                }
+                if(worker.state==='activated' || worker.state==='redundant') finish();
+              };
+              worker.addEventListener('statechange',onStateChange);
+              if(worker.state==='installed' && navigator.serviceWorker.controller) {
+                worker.postMessage({type:'GOZIE_SKIP_WAITING'});
+              }
+              if(worker.state==='activated' || worker.state==='redundant') finish();
+            });
+          }
+          if(registration.waiting) {
+            registration.waiting.postMessage({type:'GOZIE_SKIP_WAITING'});
+            await new Promise(resolve=>{
+              const timer=setTimeout(resolve,2500);
+              navigator.serviceWorker.addEventListener('controllerchange',()=>{
+                clearTimeout(timer);
+                resolve();
+              },{once:true});
+            });
+          }
+        }
+      }
+    } catch(error) {
+      console.warn('Gozie AI refresh check failed; reloading the current app anyway:',error);
+    }
+    window.location.reload();
+  });
+
   $('temporaryChatButton').addEventListener('click',startTemporaryChat);
   $('saveTemporaryChat').addEventListener('click',saveTemporaryChat);
   $('searchChats').addEventListener('input',renderHistory);
