@@ -87,6 +87,17 @@ button:disabled { opacity:.55; cursor:not-allowed; }
 .sidebar-action:hover { background:var(--panel-2); color:var(--text); }
 .sidebar-action svg { width:18px; height:18px; }
 .sidebar-action .tail { margin-left:auto; color:var(--subtle); }
+#refreshApp {
+  min-height:42px;
+  border:1px solid color-mix(in srgb,var(--accent) 34%,var(--border));
+  background:var(--accent-soft);
+  color:var(--text);
+  font-weight:700;
+}
+#refreshApp svg { color:var(--accent); }
+#refreshApp:hover { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 17%,var(--panel)); }
+#refreshApp:disabled { opacity:.75; cursor:wait; }
+
 .sidebar-action.refreshing svg { animation:gozie-refresh-spin .8s linear infinite; }
 @keyframes gozie-refresh-spin { to { transform:rotate(360deg); } }
 
@@ -750,7 +761,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       <div class="storage-note"><span class="online-dot"></span><span>Stored on this device</span></div>
       <button class="sidebar-action" id="refreshApp" type="button" title="Refresh Gozie AI" aria-label="Refresh Gozie AI">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.9-3.5L20 12M4 12l2.5 6.5A7 7 0 0 0 18.4 15"/></svg>
-        <span id="refreshAppLabel">Refresh</span>
+        <span id="refreshAppLabel">Refresh app</span>
       </button>
       <button class="sidebar-action" id="openSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-3l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.5-2.6 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.5-2.6 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h3l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.5 2.6-1.4 1.1a8 8 0 0 1 0 2Z"/></svg><span>Settings</span><span class="tail">›</span></button>
       <button class="sidebar-action" id="signIn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>Sign in</span></button>
