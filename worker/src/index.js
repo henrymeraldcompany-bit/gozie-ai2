@@ -480,10 +480,22 @@ export default {
       const affinityDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(user.sub)));
       const affinityId = Array.from(new Uint8Array(affinityDigest).slice(0, 16), byte => byte.toString(16).padStart(2, "0")).join("");
       const aiOptions = { extraHeaders: { "x-session-affinity": affinityId } };
+      const latestPrompt = String(lastUser.content || "");
+      const needsDeliberateReasoning =
+        /\\b(prove|proof|derive|derivation|calculate|calculation|solve|equation|integral|differentiat|matrix|algorithm|debug|diagnos|troubleshoot|architecture|in[- ]depth|step[- ]by[- ]step|detailed analysis|compare|evaluate|research|assignment|essay|report|technical design|chemistry|physics|mathematics|statistics)\\b/i.test(latestPrompt)
+        || uploadedFiles.length > 0;
+      const chatTemplateKwargs = {
+        enable_thinking: needsDeliberateReasoning,
+        clear_thinking: true
+      };
 
       if (body.stream !== false) {
         const stream = await env.AI.run(model, {
-          messages, max_tokens: maxTokens, temperature, stream: true
+          messages,
+          max_completion_tokens: maxTokens,
+          temperature,
+          stream: true,
+          chat_template_kwargs: chatTemplateKwargs
         }, aiOptions);
         return new Response(stream, {
           status: 200,
@@ -500,7 +512,11 @@ export default {
       }
 
       const result = await env.AI.run(model, {
-        messages, max_tokens: maxTokens, temperature, stream: false
+        messages,
+        max_completion_tokens: maxTokens,
+        temperature,
+        stream: false,
+        chat_template_kwargs: chatTemplateKwargs
       }, aiOptions);
       let answer = result?.response || result?.choices?.[0]?.message?.content || "";
       if (!answer) return json({ error: "The AI model returned an empty response." }, 502);
@@ -514,8 +530,9 @@ export default {
               { role: "system", content: recoverySystem },
               { role: "user", content: lastUser.content.slice(0, 8000) }
             ],
-            max_tokens: Math.min(maxTokens, 1536),
-            temperature: Math.min(0.35, temperature)
+            max_completion_tokens: Math.min(maxTokens, 1536),
+            temperature: Math.min(0.35, temperature),
+            chat_template_kwargs: chatTemplateKwargs
           }, aiOptions);
           const recoveredAnswer = recovery?.response || recovery?.choices?.[0]?.message?.content || "";
           if (String(recoveredAnswer).trim()) answer = String(recoveredAnswer).trim();
