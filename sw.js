@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'gozie-ai-v63';
+const CACHE_NAME = 'gozie-ai-v64';
 
 const FILES = [
   "./",
