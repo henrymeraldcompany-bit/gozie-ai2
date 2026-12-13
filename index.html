@@ -1415,7 +1415,15 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
         }
       }
       chats = Array.from(mergedChats.values()).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-      await syncChatsToCloud(true, uid, Array.from(chatsToUpload));
+      const localChatsToUpload = Array.from(chatsToUpload);
+      if (localChatsToUpload.length) {
+        // Make the merged local history available immediately. Initial cloud
+        // repair continues in the background instead of blocking app startup.
+        syncChatsToCloud(true, uid, localChatsToUpload).catch(error => {
+          console.error('Gozie AI initial chat sync failed:', error);
+          localChatsToUpload.forEach(id => pendingCloudChatIds.add(id));
+        });
+      }
 
       if (prefsSnap.exists()) {
         const prefs = prefsSnap.data();
@@ -1444,7 +1452,7 @@ body:not(.light) .live-character-notice { background:rgba(27,33,43,.92);color:#f
       setSearchEnabled(localStorage.getItem(STORAGE.searchEnabled) === 'true');
       renderHistory();
       renderChat();
-      notify('Your account data has been synced.');
+      notify('Your account is ready. Chat history syncs in the background.');
     } catch (error) {
       console.error('Gozie AI cloud data load failed:', error);
       notify('Could not load your account data. Please check your connection and Firestore rules.');
