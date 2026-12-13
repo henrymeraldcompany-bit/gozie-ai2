@@ -920,15 +920,9 @@ async function handleLiveVoiceTurn(transcript, { typed = false } = {}) {
     const bridge = window.GozieLiveVoiceBridge;
     if (!bridge?.canUse?.()) throw new Error("Sign in with your verified Gozie AI account before starting a live conversation.");
     const turnAttachments = pendingLiveAttachments.slice();
-    let lastCaptionStreamUpdate = 0;
-    const answer = await bridge.ask(transcript, turnAttachments, (delta, completeText) => {
-      if (!voiceSessionActive || !completeText) return;
-      const now = performance.now();
-      if (now - lastCaptionStreamUpdate >= 65 || /[.!?\\n]$/.test(completeText)) {
-        lastCaptionStreamUpdate = now;
-        setProgressiveVoiceCaption(transcript, completeText);
-      }
-    });
+    // Keep the Live caption tied to playback, not model generation.
+    // The complete model response must never be painted before Gozie speaks it.
+    const answer = await bridge.ask(transcript, turnAttachments);
     if (turnAttachments.length) clearLiveAttachments();
     if (!voiceSessionActive) return;
     if (answer && answer.type === "gozie-live-image") {
@@ -938,7 +932,7 @@ async function handleLiveVoiceTurn(transcript, { typed = false } = {}) {
       await speakLiveResponse(response, transcript);
     } else {
       const response = String(answer || "").trim() || "I wasn't able to prepare a spoken reply. Please try again.";
-      setProgressiveVoiceCaption(transcript, response);
+      // speakLiveResponse reveals each word as the corresponding audio is played.
       await speakLiveResponse(response, transcript);
     }
   } catch (error) {
